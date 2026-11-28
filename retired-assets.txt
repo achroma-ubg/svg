@@ -1,7 +1,3 @@
-1795717723 portable/assets/chat-BBQrtgAT.css
-1795717723 portable/assets/chat-BzXYxU3y.js
-1795719082 assets/chat-DYCo4cPs.js
-1795719082 portable/assets/chat-DYCo4cPs.js
 1795721615 assets/account-CzPxz5PV.css
 1795721615 assets/account-DDju2eXW.js
 1795721615 assets/chat-Cuwo-nr0.js
@@ -56,3 +52,9 @@
 1795885362 portable/assets/chat-CoNPHatI.js
 1795893777 assets/main-CGBbI0l2.js
 1795893777 portable/assets/main-CGBbI0l2.js
+1795895087 assets/chat-BTOY-IiA.js
+1795895087 assets/main-7xb6uujN.js
+1795895087 assets/voiceEvents-C9NGKZO8.js
+1795895087 portable/assets/chat-BTOY-IiA.js
+1795895087 portable/assets/main-7xb6uujN.js
+1795895087 portable/assets/voiceEvents-C9NGKZO8.js
