@@ -1,0 +1,769 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style><![CDATA[
+  /* Same look as Achroma's own sign-in (client/src/styles/account.css: .auth-*).
+     The page is transparent so the Achroma background shows through the tab. */
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;overflow:hidden;background:transparent;color:#fff;font:400 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;-webkit-font-smoothing:antialiased}
+  html.standalone,html.standalone body{background:#000}
+  [hidden]{display:none!important}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:var(--achroma-pointer,pointer)}
+
+  /* Roblox's own page: invisible unless it has to show its puzzle (or the player asks) */
+  #frame{position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent;opacity:0;pointer-events:none;z-index:1}
+  #frame.show{opacity:1;pointer-events:auto;z-index:5}
+  #back{position:fixed;top:16px;left:16px;z-index:6;display:none;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;background:#000;border:1px solid rgba(255,255,255,.14);border-radius:12px;color:rgba(255,255,255,.85);font:500 13px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  #back.on{display:flex}
+  #back:hover{border-color:rgba(255,255,255,.4)}
+  #back svg{width:16px;height:16px}
+
+  .auth-screen{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;z-index:2;overflow:auto}
+  .auth-screen.on{display:flex}
+  .auth-body{width:100%;max-width:320px;text-align:center}
+  .auth-body h1{color:#fff;font:600 22px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;letter-spacing:-.02em}
+  .auth-sub{margin-top:7px;color:rgba(255,255,255,.42);font:400 13.5px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  .auth-sub b{color:rgba(255,255,255,.8);font-weight:500}
+  .auth-form{display:flex;flex-direction:column;gap:10px;margin-top:26px;text-align:left}
+  .auth-field{position:relative;display:flex;align-items:center;height:46px;padding:0 15px;background:#000;border:1px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;transition:border-color .15s ease,background .15s ease}
+  .auth-field:hover{background:#050505}
+  .auth-field:focus-within{border-color:rgba(255,255,255,.8)}
+  .auth-field::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#fff;transform:scaleX(0);transition:transform .25s ease}
+  .auth-field:focus-within::after{transform:scaleX(1)}
+  .auth-field.invalid{border-color:rgba(255,120,120,.7)}
+  .auth-field-icon{flex-shrink:0;width:17px;height:17px;margin-right:11px;color:rgba(255,255,255,.32);transition:color .15s ease;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .auth-field:focus-within .auth-field-icon{color:rgba(255,255,255,.78)}
+  .auth-field input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:rgba(255,255,255,.92);font:400 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  .auth-field input::placeholder{color:rgba(255,255,255,.35)}
+  .auth-field input.code{letter-spacing:.3em;font-variant-numeric:tabular-nums;font-weight:500}
+  .auth-field input.code::placeholder{letter-spacing:normal;font-weight:400}
+  .auth-error{margin-top:2px;color:#ff8f8f;line-height:1.4;font:400 12.5px/1.4 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  .auth-submit{height:46px;margin-top:6px;background:#fff;border:0;border-radius:12px;color:#0a0a0a;font:600 14.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;transition:background .15s ease,opacity .15s ease,transform .12s ease}
+  .auth-submit:hover{background:rgba(255,255,255,.88)}
+  .auth-submit:active{transform:scale(.99)}
+  .auth-submit:disabled{opacity:.5;cursor:not-allowed}
+  .auth-switch{margin-top:18px;color:rgba(255,255,255,.42);font:400 12.5px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  .auth-link{margin-left:5px;color:rgba(255,255,255,.85);font:500 12.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;text-decoration:underline;text-underline-offset:2px}
+  .auth-link:hover{color:#fff}
+  .auth-links{display:flex;justify-content:center;gap:16px;margin-top:18px}
+  .auth-links .auth-link{margin-left:0}
+
+  #loading,#signing{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:transparent;transition:opacity .2s ease}
+  html.standalone #loading,html.standalone #signing{background:#000}
+  #signing{background:rgba(0,0,0,.001)}
+  #loading{z-index:7}#signing{z-index:8;display:none}
+  #signing.on{display:flex}
+  #loading.done{opacity:0;pointer-events:none}
+  .spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:#fff;animation:spin .8s linear infinite}
+  #loading p,#signing p{color:rgba(255,255,255,.42);font:400 13.5px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;text-align:center;max-width:320px}
+  #loading p.err,#signing p.err{color:#ff8f8f}
+  #signing button{height:42px;padding:0 20px;background:#fff;border-radius:12px;color:#0a0a0a;font:600 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  .acct-list{display:flex;flex-direction:column;gap:8px;margin-top:22px;text-align:left}
+  .acct{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:9px 14px;background:#000;border:1px solid rgba(255,255,255,.14);border-radius:12px;transition:border-color .15s ease,background .15s ease}
+  .acct:hover,.acct:focus-visible{border-color:rgba(255,255,255,.6);background:#050505;outline:0}
+  .acct:disabled{opacity:.5;cursor:default}
+  .acct-pic{flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08);object-fit:cover}
+  .acct-text{display:flex;flex-direction:column;align-items:flex-start;min-width:0;text-align:left}
+  .acct-name{color:rgba(255,255,255,.92);font:500 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .acct-user{color:rgba(255,255,255,.42);font:400 12.5px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+]]></style><script><![CDATA[(function(){
+  var base = new URL('./', document.baseURI);
+  window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
+    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/_rbx/wisp/';
+  window.__JAR_SW__ = window.__JAR_WISP__
+    ? './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__) : './sw.js';
+  window.__RBX_API__ = base.href + 'api';
+  window.__RBX_PREFIX__ = base.pathname + 'sj/';
+  window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
+  window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
+  window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+})();]]></script>
+<script><![CDATA[(function(){
+  var base = new URL('./', document.baseURI);
+  window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
+    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/_rbx/wisp/';
+  window.__JAR_SW__ = window.__JAR_WISP__
+    ? './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__) : './sw.js';
+  window.__RBX_API__ = base.href + 'api';
+  window.__RBX_PREFIX__ = base.pathname + 'sj/';
+  window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
+  window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
+  window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+})();]]></script>
+<script src="./scramjet/scramjet.js"><![CDATA[]]></script>
+<script src="./controller/controller.api.js"><![CDATA[]]></script>
+<script><![CDATA[(async function () {
+  // The sign-in, on the Roblox host (served by the engine at ./signin).
+  // Roblox's own login runs through Scramjet in the frame; when a session
+  // appears in Scramjet's cookie jar it goes into this origin's jar (IndexedDB
+  // "rbxjar", read by the jar worker). Nothing is sent to a server.
+  const { Controller } = await import("./controller/controller-external.mjs");
+  const { defaultConfigDev } = await import("./scramjet/scramjet-external.mjs");
+  const EpoxyClient = (await import("./epoxy/index.mjs")).default;
+
+  const $ = (id) => document.getElementById(id);
+  const embedded = window.top !== window;
+  document.documentElement.classList.toggle("standalone", !embedded);
+  // Sign-in steps for the server log (DIAG signin), 2026-11-18: only ~6% of
+  // visitors who see this page end up signed in, and all of it runs in the
+  // browser, so this is the only way to see where they stop. One random id
+  // per page load ties the steps together; no names, passwords or codes.
+  const SID = Math.random().toString(36).slice(2, 10);
+  const T0 = Date.now();
+  const sent = new Set();
+  const step = (what, once = true) => {
+    if (once && sent.has(what)) return;
+    sent.add(what);
+    try { fetch("./diag?k=signin&m=" + encodeURIComponent(`${SID} +${Math.round((Date.now() - T0) / 1000)}s ${what}`), { method: "POST", keepalive: true }); } catch { /* ignore */ }
+  };
+  step("open" + (embedded ? " embedded" : ""));
+  // Design preview (localhost only): ?ui=email|code|error|puzzle|signing shows that screen without Roblox.
+  const PREVIEW = location.hostname === "localhost" ? new URLSearchParams(location.search).get("ui") : null;
+  const fail = (m) => { step("fail: " + m); $("msg").textContent = m; $("msg").className = "err"; document.querySelector(".spin").style.display = "none"; };
+
+  // ---- the jar (same origin: write it directly) ----
+  function db(name, store) {
+    return new Promise((resolve, reject) => {
+      const r = indexedDB.open(name, 1);
+      r.onupgradeneeded = () => { if (store) r.result.createObjectStore(store); else r.transaction.abort(); };
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  async function kv(op, key, value) {
+    const d = await db("rbxjar", "kv");
+    return new Promise((resolve, reject) => {
+      const t = d.transaction("kv", op === "get" ? "readonly" : "readwrite");
+      const s = t.objectStore("kv");
+      const r = op === "get" ? s.get(key) : op === "del" ? s.delete(key) : s.put(value, key);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  const tellSw = () => navigator.serviceWorker.controller?.postMessage({ type: "jar-changed" });
+  // true / false (Roblox answered: signed out) / null (couldn't reach Roblox:
+  // the answer isn't known, so it's retried rather than called a failure).
+  async function signedIn() {
+    const r = await fetch("./api/session", { cache: "no-store" }).catch(() => null);
+    if (!r || !r.ok) return null;
+    const j = await r.json().catch(() => null);
+    if (j && !j.loggedIn && j.why) step("roblox says: " + j.why, false);
+    return j ? !!j.loggedIn : null;
+  }
+  async function signedInSure() {
+    let v = await signedIn();
+    for (let i = 0; i < 4 && v === null; i++) {
+      await new Promise((ok) => setTimeout(ok, 1200 * (i + 1)));
+      v = await signedIn();
+    }
+    return v;
+  }
+  function done() {
+    if (embedded) parent.postMessage({ type: "webblox:signed-in" }, "*");
+    location.replace(/[?&]stage=1(&|$)/.test(location.search) ? "./app-staging/" : "./app/");
+  }
+
+  // While the player signs in, fetch the game engine (~28 MB) in the
+  // background, once per engine version, so their first Play doesn't start
+  // the download from zero (same as the home screen, app.js).
+  setTimeout(async () => {
+    try {
+      const c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType || ""))) return;
+      const { version, files } = await (await fetch("./engine", { cache: "no-store" })).json();
+      if (!version || localStorage.getItem("rbx-engine-warm") === version) return;
+      for (const f of files) { const r = await fetch(f, { priority: "low" }); if (!r.ok) return; await r.arrayBuffer(); }
+      localStorage.setItem("rbx-engine-warm", version);
+    } catch { /* only a head start */ }
+  }, 8000);
+
+  // ---- worker first: it serves both Scramjet and the jar ----
+  try {
+    await navigator.serviceWorker.register(window.__JAR_SW__ || "./sw.js", { scope: "./" });
+    await navigator.serviceWorker.ready;
+    // the ./ worker, not an older one registered at "/" (it claims on activate)
+    const ours = () => (navigator.serviceWorker.controller?.scriptURL || "").includes("/sw.js");
+    if (!ours()) await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 6000); });
+    if (!ours()) { location.reload(); await new Promise(() => {}); }
+  } catch (e) { fail("Sign-in couldn't start in this browser."); throw e; }
+
+  // Already signed in here: straight to the app.
+  if ((await signedIn()) === true) { step("already signed in"); done(); await new Promise(() => {}); }
+
+  // ---- Scramjet ----
+  // Target URLs in our addresses are base64url (no "roblox" in any URL a
+  // school filter extension sees). Self-contained: these are stringified.
+  const codec = {
+    encode: (u) => {
+      if (!u) return u;
+      const b = btoa(unescape(encodeURIComponent(u)));
+      return b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    },
+    decode: (u) => {
+      if (!u) return u;
+      try {
+        const b = u.replace(/-/g, "+").replace(/_/g, "/");
+        return decodeURIComponent(escape(atob(b + "===".slice((b.length + 3) % 4))));
+      } catch (e) { return u; }
+    },
+  };
+  // Which relay the sign-in goes through (2026-11-18, compared in DIAG signin):
+  //  "front"   ./wisp/    wisp-front (healthy Roblox servers, retries hung
+  //                           connections) -> main relay -> Cloudflare WARP
+  //  "mullvad" ./wisp-si/ sign-in-only relay, one stable Mullvad address
+  // Half of browsers each, kept per browser; ?siroute=front|mullvad picks one.
+  // The old default (this origin's /wisp/: main relay, no front) is gone: it
+  // was why a third of sign-in pages never loaded.
+  // 2026-11-21: everyone goes "mullvad" now, and that relay gives every sign-in
+  // its own Mullvad exit address (Roblox's "too many attempts" is per IP, and
+  // the old single address was shared by all players). "front" stays as the
+  // fallback and for ?siroute=front. New key: the old per-browser A/B pick is
+  // ignored.
+  const ROUTE_KEY = "rbxweb.siroute2";
+  let route = new URLSearchParams(location.search).get("siroute");
+  try {
+    if (/^(front|mullvad)$/.test(route || "")) localStorage.setItem(ROUTE_KEY, route);
+    route = localStorage.getItem(ROUTE_KEY);
+    if (!/^(front|mullvad)$/.test(route || "")) route = "mullvad";
+    if (sessionStorage.getItem("rbxweb.siFront") === "1" && !new URLSearchParams(location.search).get("siroute")) route = "front";
+  } catch { route = route === "front" ? "front" : "mullvad"; }
+  step("route " + route);
+  const wsBase = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
+  const wispUrl = window.__JAR_WISP__ || (route === "mullvad" ? `${wsBase}./wisp-si/` : `${wsBase}./wisp/`);
+  // A slow page load: every reload gets a different Mullvad exit, so try once
+  // more on a fresh exit, and only then use the front route (this tab only).
+  if (route === "mullvad") setTimeout(() => {
+    if (sent.has("login page loaded")) return;
+    let n = 0;
+    try { n = Number(sessionStorage.getItem("rbxweb.siSlow") || 0) + 1; sessionStorage.setItem("rbxweb.siSlow", String(n)); } catch { /* storage blocked */ }
+    step("mullvad route slow #" + n);
+    if (n >= 2) { try { sessionStorage.setItem("rbxweb.siFront", "1"); } catch { /* ignore */ } }
+    location.reload();
+  }, 30000);
+  // ---- faster sign-in (2026-11-28) ----
+  // Roblox's login page pulls ~150 scripts and stylesheets from its CDN, every
+  // one content-hashed (never changes), plus tracking calls. Measured: form ready
+  // after ~15 s, 40% of sign-ins never got that far. Under the proxy (so Scramjet
+  // still rewrites them as usual) we keep Roblox's original hashed files in this
+  // browser's cache after the first fetch, so a retry, a reload or the next
+  // sign-in doesn't fetch them through the relay again; pure tracking calls are
+  // answered at once instead of crossing the relay.
+  const RBX_STATIC = /^(js|css|static|images)\.rbxcdn\.com$/i;
+  const DROP_PATH = /^\/(rotating-client-service|otel|product-experimentation-platform\/v1\/projects\/\d+\/log|metrics\/)/i;
+  const STATIC_CACHE = "rbx-login-static-v1";
+  const dropped = (u) => (/(^|\.)sentry\.io$|^metrics\.roblox\.com$|^ecsv2\.roblox\.com$|^ephemeralcounters\.api\.roblox\.com$|^lms\.roblox\.com$/i.test(u.hostname))
+    || (/^apis\.roblox\.com$/i.test(u.hostname) && DROP_PATH.test(u.pathname));
+  const cacheable = (u, m) => m === "GET" && RBX_STATIC.test(u.hostname) && /[0-9a-f]{32,}/i.test(u.pathname);
+  // "{}": the page reads some of these as JSON
+  const empty = () => ({ body: new Response("{}").body, headers: [["content-type", "application/json"]], status: 200, statusText: "OK" });
+  function fastTransport(inner) {
+    async function request(remote, method, body, headers, signal) {
+      if (dropped(remote)) return empty();
+      if (!cacheable(remote, method) || !self.caches) return inner.request(remote, method, body, headers, signal);
+      let cache = null;
+      try {
+        cache = await caches.open(STATIC_CACHE);
+        const hit = await cache.match(remote.href);
+        if (hit) return { body: hit.body, headers: [...hit.headers], status: hit.status, statusText: hit.statusText || "OK" };
+      } catch { /* no cache: fetch as usual */ }
+      const r = await inner.request(remote, method, body, headers, signal);
+      if (!cache || r.status !== 200 || !r.body) return r;
+      const [a, b] = r.body.tee();
+      try {
+        const h = new Headers();
+        for (const [k, v] of r.headers) { try { h.append(k, v); } catch { /* not allowed in a cached copy */ } }
+        cache.put(remote.href, new Response(b, { status: 200, statusText: r.statusText, headers: h })).catch(() => {});
+      } catch { b.cancel().catch(() => {}); }
+      return { ...r, body: a };
+    }
+    return new Proxy(inner, { get(t, k) { if (k === "request") return request; const v = t[k]; return typeof v === "function" ? v.bind(t) : v; } });
+  }
+  let frame, controller;
+  try {
+    controller = new Controller({
+      serviceworker: navigator.serviceWorker.controller,
+      transport: fastTransport(new EpoxyClient({ wisp: wispUrl })),
+      // Everything under ./ (2026-11-27), so this can share an origin with the
+      // Achroma site, whose own proxy uses /~/sj/ and /scramjet/.
+      config: { codec, prefix: window.__RBX_PREFIX__, scramjetPath: window.__RBX_SCRAMJET__,
+        injectPath: window.__RBX_INJECT__, wasmPath: window.__RBX_WASM__ },
+      scramjetConfig: { ...defaultConfigDev, flags: { ...defaultConfigDev.flags, cleanErrors: true, captureErrors: false } },
+    });
+    await controller.wait();
+    frame = controller.createFrame($("frame"), {});
+  } catch (e) { fail("Couldn't load the sign-in. Try again in a moment."); throw e; }
+  $("frame").addEventListener("load", () => { step("login page loaded"); }, { once: true });
+  // What Roblox's page says, matched against known messages (the frame and
+  // the frames inside it are same-origin through Scramjet).
+  const SIGNS = [
+    ["too many attempts", /too many attempts|try again later|rate limit/i],
+    ["wrong password", /incorrect (username|password)|password is incorrect/i],
+    ["verification server", /verification server|cannot connect|can't connect|couldn.t connect/i],
+    ["update browser", /update your browser|browser is not supported/i],
+    ["something went wrong", /something went wrong|unknown error|an error occurred/i],
+    ["puzzle", /start puzzle|verify you.re human|verification|security check/i],
+    ["code step", /enter the code|one-time code|code sent|check your email/i],
+    ["account locked", /account (has been |is )?(locked|banned|suspended|deleted)|moderated/i],
+    ["2-step", /2-step verification|authenticator/i],
+  ];
+  const textOf = (doc, depth = 0) => {
+    let t = "";
+    try { t = doc.body ? doc.body.innerText || "" : ""; } catch { return ""; }
+    if (depth < 3) for (const f of doc.querySelectorAll("iframe")) { try { if (f.contentDocument) t += "\n" + textOf(f.contentDocument, depth + 1); } catch { /* cross-origin */ } }
+    return t;
+  };
+  // The frame's document is readable (the worker gives Roblox's page the same
+  // isolation as this one), so Roblox's own "email me a one-time code" flow is
+  // driven from our forms. Password login isn't offered: Roblox's bot check
+  // (PerimeterX) doesn't pass through the proxy; the email code + Arkose does.
+  // Roblox's own page only ever appears for the Arkose puzzle (audio option
+  // included) or when the player asks for it.
+  const fdoc = () => { try { return $("frame").contentWindow.document; } catch { return null; } };
+  const ftext = (d) => { try { return d.body ? d.body.innerText || "" : ""; } catch { return ""; } };
+  const big = (el) => { try { const r = el.getBoundingClientRect(); const cs = el.ownerDocument.defaultView.getComputedStyle(el); return r.width > 50 && r.height > 50 && cs.visibility !== "hidden" && cs.display !== "none"; } catch { return false; } };
+  const setVal = (el, v) => {
+    Object.getOwnPropertyDescriptor(el.ownerDocument.defaultView.HTMLInputElement.prototype, "value").set.call(el, v);
+    el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const dialog = (d) => [...d.querySelectorAll("[role=dialog]")].find(big) || null;
+  const arkose = (d, any) => [...d.querySelectorAll("iframe")].find((f) => /arkose|funcaptcha/i.test(f.src || "") && (any || big(f) || f.hasAttribute("data-rbx-ark"))) || null;
+  const SKIP_IDS = /^(navbar-search-input|login-username|login-password)$/;
+  const codeInputs = (dlg, d) => {
+    const root = dlg || d; if (!root) return [];
+    const found = [...root.querySelectorAll("input")].filter((i) => !/^(email|checkbox|hidden|search|password|submit|button|radio)$/.test(i.type) && !SKIP_IDS.test(i.id) && big(i));
+    // Roblox's code boxes can be tiny (one digit each): count them by size 15+
+    const small = [...root.querySelectorAll("input")].filter((i) => !/^(email|checkbox|hidden|search|password|submit|button|radio)$/.test(i.type) && !SKIP_IDS.test(i.id) && (() => { try { const r = i.getBoundingClientRect(); return r.width > 15 && r.height > 15; } catch { return false; } })());
+    return found.length ? found : small;
+  };
+  const dlgError = (dlg) => {
+    if (!dlg) return "";
+    const e = [...dlg.querySelectorAll("[role=alert], [class*=error], [class*=Error], [aria-live]")].map((x) => (x.innerText || "").trim()).find((t) => t && t.length < 200);
+    return e || "";
+  };
+  // Arkose's game frame (nested, proxied so it's readable): press "Start
+  // Puzzle" and switch to the audio challenge instead of the picture one. This
+  // only picks the audio variant; the player listens and types the answer.
+  const gameDoc = (doc, depth = 0) => {
+    if (depth > 4) return null;
+    for (const f of doc.querySelectorAll("iframe")) {
+      let cd = null; try { cd = f.contentDocument; } catch { /* not readable */ }
+      if (!cd) continue;
+      if (/game-core/i.test(f.src || "")) return cd;
+      const r = gameDoc(cd, depth + 1); if (r) return r;
+    }
+    return null;
+  };
+  const AUDIO = /audio|sound|listen|headphone|hear/i;
+  let lastSnap = 0, startedAt = 0, audioDone = false, audioSeen = false;
+  const driveArkose = (d) => {
+    const g = gameDoc(d); if (!g || audioDone) return;
+    if (/audio-game|audio-mode/.test(g.body ? g.body.className + " " + (g.querySelector("form.audio-game") ? "audio-game" : "") : "")) { audioDone = true; step("audio challenge on"); return; }
+    const btns = [...g.querySelectorAll("button, a, [role=button]")];
+    const start = btns.find((b) => /start puzzle/i.test(b.innerText || ""));
+    if (start && !startedAt) { startedAt = Date.now(); step("start puzzle"); start.click(); return; }
+    const pick = btns.find((b) => AUDIO.test([b.getAttribute("aria-label"), b.title, b.innerText, b.id, String(b.className)].join(" ")) && !/play-button/.test(String(b.className)));
+    if (pick) { audioDone = true; step("audio picked"); pick.click(); }
+    else if (startedAt && !audioSeen && Date.now() - startedAt > 6000) { audioSeen = true; step("audio option not found: " + btns.map((b) => (b.getAttribute("aria-label") || b.innerText || "").trim().slice(0, 20)).join(",").slice(0, 120)); }
+  };
+  // states: email -> sending -> (puzzle) -> code -> checking
+  let state = "email", ready = false, stateAt = 0;
+  const go = (s) => { state = s; stateAt = Date.now(); step("state " + s); setStep(s === "email" ? 1 : s === "code" || s === "checking" ? 3 : 2); };
+  const setErr = (m) => {
+    for (const [id, field] of [["ferr", "f-email-field"], ["ferr2", "f-code-field"]]) {
+      $(id).textContent = m || ""; $(id).hidden = !m; $(field).classList.toggle("invalid", !!m);
+    }
+  };
+  const setStep = () => {};   // (no step bar in the Achroma layout)
+  const hideFrame = () => { $("frame").classList.remove("show"); $("back").classList.remove("on"); };
+  // Only the dialog and the puzzle are shown, on our dark background.
+  const focusCss = (mode) => {
+    const d = fdoc(); if (!d) return;
+    let st = d.getElementById("rbx-focus");
+    if (mode === "page") { if (st) st.remove(); return; }          // the player asked for Roblox's own page: show all of it
+    if (st) return;
+    st = d.createElement("style"); st.id = "rbx-focus";
+    // Scramjet rewrites iframe src attributes, so CSS can't match Arkose by its
+    // address: tagArkose() marks the puzzle frame and its ancestors instead.
+    st.textContent = "html,body{background:rgba(0,0,0,.6)!important}body *{visibility:hidden!important}"
+      + "[data-rbx-ark],[data-rbx-ark] *{visibility:visible!important}"
+      + "[data-rbx-ark]:not(iframe){background:transparent!important;border-color:transparent!important;box-shadow:none!important}"
+      + "#onetrust-banner-sdk,#onetrust-consent-sdk{display:none!important}";
+    (d.head || d.documentElement).appendChild(st);
+  };
+  const tagArkose = (d) => {
+    const f = arkose(d); if (!f) return;   // only once it is really on screen
+    f.setAttribute("data-rbx-ark", "");
+    for (let e = f.parentElement; e && e !== d.body; e = e.parentElement) if (!e.hasAttribute("data-rbx-ark")) e.setAttribute("data-rbx-ark", "");
+  };
+  const showFrame = (why) => { focusCss(/puzzle/.test(why) ? "puzzle" : "page"); $("frame").classList.add("show"); $("back").classList.add("on"); step("page shown: " + why); };
+  const toEmail = (msg) => {
+    startedAt = 0; audioDone = false; audioSeen = false;
+    hideFrame(); go("email"); $("card").hidden = false; $("card2").hidden = true;
+    $("f-go").disabled = false; setErr(msg);
+  };
+  const toCode = (msg) => {
+    hideFrame(); go("code"); $("card").hidden = true; $("card2").hidden = false;
+    $("f-go2").disabled = false; setErr(msg); $("f-code").focus();
+    const em = $("f-email").value.trim(); if (em) { $("fsub2").textContent = "Enter the code Roblox sent to "; const b = document.createElement("b"); b.textContent = em; $("fsub2").append(b, ". It can take a minute."); }
+  };
+  // ---- several accounts on one email ----
+  // After the code, Roblox lists the accounts on that email and waits for a pick.
+  // Each option shows a name and "@username"; we show the same list and click the
+  // one picked on Roblox's (hidden) page. Innermost matches only, so a wrapper
+  // around the whole list isn't taken for an option.
+  const accountOptions = (d) => {
+    const scope = dialog(d) || d.body; if (!scope) return [];
+    const all = [...scope.querySelectorAll("button,[role=button],[role=option],[role=radio],li,label,a")]
+      .filter((el) => /@[A-Za-z0-9_]{3,20}\b/.test(el.innerText || "") && !/@\S+\.\w/.test(el.innerText || ""));
+    const inner = all.filter((el) => !all.some((o) => o !== el && el.contains(o)));
+    const seen = new Set();
+    return inner.filter((el) => { const u = (el.innerText.match(/@([A-Za-z0-9_]{3,20})/) || [])[1]; if (!u || seen.has(u)) return false; seen.add(u); return true; });
+  };
+  let pickerShownFor = "";
+  const toAccounts = (opts) => {
+    const key = opts.map((o) => o.innerText).join("|");
+    if (key === pickerShownFor) return;
+    pickerShownFor = key;
+    hideFrame(); go("accounts");
+    $("card").hidden = true; $("card2").hidden = true; $("card3").hidden = false;
+    const list = $("acct-list"); list.textContent = "";
+    opts.forEach((el, i) => {
+      const lines = (el.innerText || "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const user = (el.innerText.match(/@([A-Za-z0-9_]{3,20})/) || [])[1];
+      const name = lines.find((l) => !l.startsWith("@")) || user;
+      const img = el.querySelector("img");
+      const b = document.createElement("button"); b.type = "button"; b.className = "acct"; b.setAttribute("role", "listitem");
+      const pic = document.createElement(img && img.src ? "img" : "span"); pic.className = "acct-pic"; if (img && img.src) { pic.src = img.src; pic.alt = ""; }
+      const t = document.createElement("span"); t.className = "acct-text";
+      const n = document.createElement("span"); n.className = "acct-name"; n.textContent = name;
+      const u = document.createElement("span"); u.className = "acct-user"; u.textContent = "@" + user;
+      t.append(n, u); b.append(pic, t);
+      b.onclick = async () => {
+        step("account picked: " + (i + 1) + " of " + opts.length);
+        [...list.querySelectorAll("button")].forEach((x) => { x.disabled = true; });
+        try { el.click(); } catch { /* ignore */ }
+        // some versions want a Continue/Log in after the choice
+        await new Promise((r) => setTimeout(r, 500));
+        const d = fdoc(), sc = d && (dialog(d) || d.body);
+        const cont = sc && [...sc.querySelectorAll("button")].find((x) => !x.disabled && /^(continue|log ?in|sign ?in|next)$/i.test((x.innerText || "").trim()));
+        if (cont) cont.click();
+        pickerShownFor = ""; go("checking"); $("card3").hidden = true; $("card2").hidden = false;
+      };
+      list.appendChild(b);
+    });
+    list.querySelector("button")?.focus();
+  };
+  $("f-other3").onclick = () => { pickerShownFor = ""; $("card3").hidden = true; $("f-other").click(); };
+
+  $("back").onclick = () => { hideFrame(); if (state === "sending" || state === "puzzle") toEmail(""); };
+  $("f-other").onclick = () => { const d = fdoc(); const x = d && dialog(d)?.querySelector("button[aria-label=Close]"); try { x && x.click(); } catch { /* ignore */ } toEmail(""); };
+  $("f-page").onclick = () => showFrame("asked");
+  const watch = setInterval(() => {
+    const d = fdoc();
+    if (!d) return;
+    if (!ready && d.getElementById("login-username") && d.getElementById("otp-login-button")) {
+      ready = true; $("loading").classList.add("done"); $("form").classList.add("on"); $("f-go").disabled = false;
+      $("fhint").textContent = "Roblox may ask for a short audio check first."; $("f-email").focus();
+      step("form ready");
+    }
+    const t = ftext(d);
+    for (const [name, re] of SIGNS) if (re.test(t)) step("shows: " + name);
+    if (state === "sending" || state === "puzzle") {
+      const dlg = dialog(d);
+      const ci = codeInputs(dlg, d);
+      if (ci.length && !(state === "puzzle" && Date.now() - stateAt < 4000)) { step("code input: " + ci.length + " x " + [ci[0].type, ci[0].maxLength, ci[0].autocomplete, ci[0].inputMode].join("/")); toCode(""); return; }
+      if (state === "puzzle" && audioDone && Date.now() - lastSnap > 8000) {
+        lastSnap = Date.now();
+        step("after audio: dialog=" + (dlg ? (dlg.innerText || "").replace(/\S+@\S+/g, "<email>").replace(/\s+/g, " ").slice(0, 110) : "none") + " | inputs=" + [...d.querySelectorAll("input")].filter(big).map((i) => i.type + "#" + i.id).join(",") + " | arkose=" + !!arkose(d), false);
+      }
+      tagArkose(d);
+      if (arkose(d)) { driveArkose(d); if (state !== "puzzle") go("puzzle"); if (!$("frame").classList.contains("show")) showFrame("puzzle"); return; }
+      if (state === "puzzle") { hideFrame(); go("sending"); }   // puzzle done (or closed): wait for Roblox's next step
+      if (codeInputs(dlg, d).length) { toCode(""); return; }
+      const err = dlgError(dlg) || (Date.now() - stateAt > 1500 ? (d.querySelector(".text-error") || {}).innerText : "");
+      if (err && Date.now() - stateAt > 1500) { step("roblox error: " + err.slice(0, 60)); toEmail(err.trim()); return; }
+      if (Date.now() - stateAt > 90000) toEmail("Roblox didn't answer. Try again.");
+    } else if (state === "code" || state === "checking" || state === "accounts") {
+      const dlg = dialog(d);
+      const err = dlgError(dlg);
+      if (state === "checking" || state === "accounts") {
+        const opts = accountOptions(d);
+        if (opts.length >= 2) { toAccounts(opts); return; }
+      }
+      if (state === "accounts") return;
+      // A step this form doesn't know (not an error, not a puzzle, not the code):
+      // show Roblox's own page rather than sit on "checking" until it times out.
+      if (state === "checking" && dlg && !err && !arkose(d) && !codeInputs(dlg, d).length && Date.now() - stateAt > 8000 && !$("frame").classList.contains("show")) {
+        step("unknown step: " + (dlg.innerText || "").replace(/\S+@\S+/g, "<email>").replace(/\s+/g, " ").slice(0, 110), false);
+        showFrame("unknown step");
+      }
+      if (state === "checking" && err && Date.now() - stateAt > 1500) { step("roblox error: " + err.slice(0, 60)); toCode(err); return; }
+      if (state === "checking" && Date.now() - stateAt > 60000) toCode("Roblox didn't answer. Try again.");
+      if (state === "checking" && arkose(d) && !$("frame").classList.contains("show")) showFrame("puzzle after code");
+    }
+    if (Date.now() - T0 > 30 * 60 * 1000) clearInterval(watch);
+  }, 500);
+
+  $("card").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const d = fdoc(), u = d && d.getElementById("login-username"), otp = d && d.getElementById("otp-login-button");
+    if (!u || !otp) { setErr("Still connecting to Roblox. Try again in a moment."); return; }
+    const email = $("f-email").value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setErr("Enter the email on your Roblox account."); $("f-email").focus(); return; }
+    setErr(""); step("submit email"); $("f-go").disabled = true;
+    setVal(u, email);
+    otp.click();
+    let input = null;
+    for (let i = 0; i < 20 && !input; i++) { await new Promise((r) => setTimeout(r, 300)); input = dialog(d)?.querySelector("input[type=email]"); }
+    if (!input) { toEmail("Roblox didn't open the code step. Try again."); return; }
+    setVal(input, email);
+    let btn = null;
+    for (let i = 0; i < 10 && !btn; i++) { await new Promise((r) => setTimeout(r, 200)); btn = [...dialog(d).querySelectorAll("button")].find((b) => /send code/i.test(b.innerText) && !b.disabled); }
+    if (!btn) { toEmail("That doesn't look like a valid email."); return; }
+    go("sending"); btn.click();
+  });
+  $("card2").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const d = fdoc(), dlg = d && dialog(d), ins = codeInputs(dlg, d);
+    if (!ins.length) { setErr("Roblox's code step isn't open. Use a different email to start again."); return; }
+    const code = $("f-code").value.replace(/\s+/g, "");
+    if (!/^\d{4,8}$/.test(code)) { setErr("Enter the code from the email."); $("f-code").focus(); return; }
+    setErr(""); step("submit code"); $("f-go2").disabled = true;
+    if (ins.length > 1 && ins.every((i) => (i.maxLength || 0) === 1)) ins.forEach((i, n) => setVal(i, code[n] || ""));
+    else setVal(ins[0], code);
+    let btn = null;
+    for (let i = 0; i < 10 && !btn; i++) { await new Promise((r) => setTimeout(r, 200)); btn = [...(ins[0].closest("[role=dialog], form") || dlg || d).querySelectorAll("button")].filter((b) => !b.disabled && !/close|resend|send code/i.test((b.innerText || "") + (b.getAttribute("aria-label") || "")) && (b.innerText || "").trim()).pop(); }
+    go("checking");
+    if (btn) btn.click();   // some versions submit as soon as the last digit is in
+  });
+  // Left before signing in: how far they got is the last step logged.
+  addEventListener("pagehide", () => step("left", false));
+  setTimeout(() => { if (!ready) fail("Roblox is taking too long to load. Refresh to try again."); }, 60000);
+  // Whatever session Scramjet's own jar already held when this page opened.
+  // A token that is already here is not a login in progress (see the capture
+  // loop below). Read it through scramjetToken(), which falls back to the
+  // persisted jar: the controller loads that a moment after wait(), so the
+  // in-memory jar can still be empty here.
+  let bootToken = null;
+  try { bootToken = await scramjetToken(); } catch { /* jar not up yet */ }
+  step("boot token: " + (bootToken ? "present" : "none"));
+  (async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const ours = () => (navigator.serviceWorker.controller?.scriptURL || "").includes("/sw.js");
+    for (let i = 0; i < 50 && !ours(); i++) await sleep(100);
+    await sleep(250);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      frame.go("https://www.roblox.com/login");
+      const loaded = await new Promise((resolve) => {
+        let done = false;
+        const fin = (v) => { if (!done) { done = true; resolve(v); } };
+        frame.element?.addEventListener("load", () => fin(true), { once: true });
+        setTimeout(() => fin(false), 7000);
+      });
+      await sleep(400);
+      let text = "";
+      try { text = frame.element?.contentDocument?.body?.innerText || ""; } catch {}
+      if (!/404|File not found|Error response/i.test(text)) break;
+      step("login frame retry " + (attempt + 1) + (loaded ? "" : " (slow)"));
+      await sleep(700);
+    }
+  })();
+  if (PREVIEW) setTimeout(() => {
+    clearInterval(watch); $("loading").classList.add("done"); $("form").classList.add("on"); $("f-go").disabled = false;
+    $("fhint").textContent = "Roblox may ask for a short audio check first.";
+    if (PREVIEW === "email" || PREVIEW === "error") { $("f-email").value = "name@example.com"; }
+    if (PREVIEW === "error") setErr("Too many attempts. Please wait a few minutes, then try again.");
+    if (PREVIEW === "code") { $("f-email").value = "name@example.com"; toCode(""); $("f-code").value = "482"; }
+    if (PREVIEW === "code-error") { $("f-email").value = "name@example.com"; toCode("That code didn't work. Check it and try again."); $("f-code").value = "482913"; }
+    if (PREVIEW === "signing") showSigning("Signing you in…");
+    if (PREVIEW === "accounts") {
+      const box = document.createElement("div"); box.style.cssText = "position:fixed;left:-9999px;top:0";
+      box.innerHTML = '<button>Alex<br>@alexplays_08</button><button>alex (school)<br>@alexsch00l</button><button>Alex 3<br>@xX_alex_Xx</button>';
+      document.body.appendChild(box); clearInterval(watch); $("loading").classList.add("done"); $("form").classList.add("on");
+      toAccounts([...box.querySelectorAll("button")]);
+    }
+  }, 3000);
+
+  // ---- capture: Scramjet's cookie jar -> our jar ----
+  const pick = (jar) => {
+    for (const c of Object.values(jar || {})) {
+      if (!c || c.name !== ".ROBLOSECURITY") continue;
+      const dom = String(c.domain || "").replace(/^\./, "").toLowerCase();
+      if (dom && !dom.endsWith("roblox.com")) continue;
+      if (typeof c.value === "string" && c.value.length >= 100) return c.value;
+    }
+    return null;
+  };
+  function memToken() {
+    try { return pick(JSON.parse(controller.cookieJar.dump())); } catch { return null; }
+  }
+  async function scramjetToken() {
+    const m = memToken();
+    if (m) return m;
+    let d;
+    try { d = await db("__scramjet_controller"); } catch { return null; }
+    try {
+      if (!d.objectStoreNames.contains("state")) return null;
+      const state = await new Promise((resolve, reject) => {
+        const g = d.transaction("state", "readonly").objectStore("state").get("cookies");
+        g.onsuccess = () => resolve(g.result); g.onerror = () => reject(g.error);
+      });
+      const jar = state && typeof state.cookies === "string" ? JSON.parse(state.cookies) : {};
+      for (const c of Object.values(jar)) {
+        if (!c || c.name !== ".ROBLOSECURITY") continue;
+        const dom = String(c.domain || "").replace(/^\./, "").toLowerCase();
+        if (dom && !dom.endsWith("roblox.com")) continue;
+        if (typeof c.value === "string" && c.value.length >= 100) return c.value;
+      }
+      return null;
+    } finally { d.close(); }
+  }
+  function showSigning(msg, retry) {
+    $("signing").classList.add("on");
+    $("smsg").textContent = msg;
+    document.querySelector("#signing .spin").style.display = retry ? "none" : "";
+    $("signing").querySelector("button")?.remove();
+    if (retry) {
+      const b = document.createElement("button"); b.textContent = "Try again";
+      b.onclick = () => { rejected = null; showSigning("Signing you in…"); };
+      $("signing").appendChild(b);
+    }
+  }
+  let rejected = null, busy = false, quietUntil = 0;
+  const retries = {};
+  // Put a captured token into our jar, see whether Roblox accepts it, and put
+  // the previous one back if it doesn't. true / false (Roblox said no) /
+  // null (couldn't reach Roblox). After a failed check the token we had before
+  // is checked too: the stale copy in Scramjet's jar is the usual reason to get
+  // here, and our own jar may still hold the good one.
+  async function adopt(token) {
+    const prev = await kv("get", "token");
+    if (token !== prev) { await kv("put", "token", token); tellSw(); }
+    const ok = await signedInSure();
+    if (ok) return true;
+    // Not a working session (or Roblox couldn't be reached): keep what we had.
+    if (prev) await kv("put", "token", prev); else await kv("del", "token");
+    tellSw();
+    if (ok === null) return null;
+    if (prev && prev !== token) {
+      const kept = await signedInSure();
+      if (kept) return true;
+    }
+    return false;
+  }
+  // Drop the .ROBLOSECURITY Scramjet's jar kept for roblox.com and reload its
+  // login page, so a dead session shows the normal signed-out form instead of
+  // a page that still thinks it is signed in.
+  function scramjetForget() {
+    try {
+      controller.cookieJar.setCookies(".ROBLOSECURITY=; Max-Age=0; Domain=.roblox.com; Path=/", new URL("https://www.roblox.com/"));
+    } catch { /* jar shape changed */ }
+    // Write the cleared jar back over the persisted copy too, or the next page
+    // load would pick the dead token up again.
+    (async () => {
+      let d;
+      try {
+        d = await db("__scramjet_controller");
+        if (!d.objectStoreNames.contains("state")) return;
+        await new Promise((resolve) => {
+          const t = d.transaction("state", "readwrite");
+          t.objectStore("state").put({ updatedAt: Date.now(), cookies: controller.cookieJar.dump() }, "cookies");
+          t.oncomplete = resolve; t.onerror = resolve;
+        });
+      } catch { /* best effort */ } finally { try { d && d.close(); } catch { /* ignore */ } }
+    })();
+    setTimeout(() => { try { frame.go("https://www.roblox.com/login"); } catch { /* frame gone */ } }, 50);
+  }
+  setInterval(async () => {
+    if (busy || Date.now() < quietUntil) return;
+    busy = true;
+    try {
+      const token = await scramjetToken();
+      if (!token || token === rejected) return;
+      // A token that was already in the proxied jar when this page opened is
+      // not a sign-in in progress: it is almost always a session Roblox has
+      // since revoked (the check answers 401 "User is not authenticated" in
+      // about a second). Check it silently; when Roblox says no, remove it and
+      // let the form work. Until 2026-11-23 this path covered the page with
+      // "Finishing sign-in…", retried six times and then looped on "Try again"
+      // — 26 of 26 sessions that reached the retry path started this way, 15
+      // of them burned all six retries, and only one ever signed in.
+      if (token === bootToken) {
+        const ok = await adopt(token);
+        if (ok) { step("session captured"); step("signed in"); done(); return; }
+        if (ok === false) {
+          rejected = token;
+          bootToken = null;
+          step("stale session dropped");
+          scramjetForget();
+        } else {
+          quietUntil = Date.now() + 10000;   // Roblox unreachable: check again in 10 s, quietly
+        }
+        return;                       // null: connection problem, tried again later
+      }
+      showSigning("Signing you in…");
+      step("session captured");
+      const ok = await adopt(token);
+      if (ok) { step("signed in"); done(); return; }
+      step(ok === null ? "session check unreachable" : "session rejected");
+      if (ok === null) {
+        // Don't blame the session: it may be fine, the connection wasn't.
+        rejected = token;
+        setTimeout(() => { if (rejected === token) rejected = null; }, 8000);   // tries again by itself
+        showSigning("Roblox signed you in, but we couldn't reach it to finish. Trying again…", true);
+      } else {
+        rejected = token;
+        // Right after a login Roblox sometimes says "no" for a second or two
+        // (seen 2026-11-21: rejected, then fine 2 s later): retry by itself a
+        // few times before asking the player to.
+        if ((retries[token] = (retries[token] || 0) + 1) <= 6) {
+          showSigning("Finishing sign-in…");
+          step("session retry " + retries[token], false);
+          setTimeout(() => { if (rejected === token) rejected = null; }, 2000);
+        } else showSigning("Roblox signed you in, but we couldn't start your session here. Try again.", true);
+      }
+    } catch { /* jar not ready yet */ } finally { busy = false; }
+  }, 700);
+})();]]></script>
+<iframe id="frame" title="Verification"></iframe>
+<button id="back" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>Back</button>
+
+<div id="form" class="auth-screen"><div class="auth-body">
+  <form id="card" autocomplete="on" novalidate="novalidate">
+    <h1>Sign in to Roblox</h1>
+    <p class="auth-sub" id="fsub">We'll email you a one-time code.</p>
+    <div class="auth-form">
+      <label class="auth-field" id="f-email-field"><svg class="auth-field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><input id="f-email" name="email" type="email" placeholder="Email" aria-label="Email" autocomplete="email" autocapitalize="none" spellcheck="false"/></label>
+      <p class="auth-error" id="ferr" role="alert" hidden="hidden"></p>
+      <button class="auth-submit" id="f-go" type="submit" disabled="disabled">Send code</button>
+    </div>
+    <p class="auth-switch" id="fhint">Connecting to Roblox…</p>
+  </form>
+  <form id="card2" autocomplete="off" novalidate="novalidate" hidden="hidden">
+    <h1>Check your email</h1>
+    <p class="auth-sub" id="fsub2">Enter the code Roblox sent you.</p>
+    <div class="auth-form">
+      <label class="auth-field" id="f-code-field"><svg class="auth-field-icon" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><input id="f-code" class="code" name="code" inputmode="numeric" placeholder="6-digit code" aria-label="6-digit code" autocomplete="one-time-code" maxlength="8" spellcheck="false"/></label>
+      <p class="auth-error" id="ferr2" role="alert" hidden="hidden"></p>
+      <button class="auth-submit" id="f-go2" type="submit">Continue</button>
+    </div>
+    <div class="auth-links"><button class="auth-link" id="f-other" type="button">Use a different email</button><button class="auth-link" id="f-page" type="button">Show Roblox's page</button></div>
+  </form>
+  <div id="card3" hidden="hidden">
+    <h1>Choose an account</h1>
+    <p class="auth-sub">This email is on more than one Roblox account. Pick the one to play as.</p>
+    <div class="acct-list" id="acct-list" role="list"></div>
+    <div class="auth-links"><button class="auth-link" id="f-other3" type="button">Use a different email</button></div>
+  </div>
+</div></div>
+
+<div id="signing" role="status"><div class="spin"></div><p id="smsg">Signing you in…</p></div>
+<div id="loading" role="status"><div class="spin"></div><p id="msg">Loading sign-in…</p></div>
+
+
+
+
+</div></foreignObject></svg>

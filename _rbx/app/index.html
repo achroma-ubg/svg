@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><script>(function(){
-  var base = new URL('./', location.href);
+  var base = new URL('./', document.baseURI);
   window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
   var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
   window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
