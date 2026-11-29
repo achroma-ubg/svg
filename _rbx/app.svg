@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><base href="./app/"/><script><![CDATA[
+(function () {
+  var d = document.getElementsByTagName('div')[0];
+  if (d && !document.body) Object.defineProperty(document, 'body', { value: d, configurable: true });
+})();]]></script>
+
+<main class="page" id="page" aria-live="polite"></main>
+
+<script><![CDATA[(function(){
+  var base = new URL('./', document.baseURI);
+  window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
+    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/_rbx/wisp/';
+  window.__JAR_SW__ = window.__JAR_WISP__
+    ? './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__) : './sw.js';
+  window.__RBX_API__ = base.href + 'api';
+  window.__RBX_PREFIX__ = base.pathname + 'sj/';
+  window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
+  window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
+  window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+})();]]></script>
+<script><![CDATA[window.__RBX_JAR__=true;]]></script>
+<script><![CDATA[if (window.top === window) document.body.classList.add("standalone");]]></script>
+<script src="app.js"><![CDATA[]]></script></div></foreignObject></svg>

@@ -208,7 +208,7 @@
   }
   function done() {
     if (embedded) parent.postMessage({ type: "webblox:signed-in" }, "*");
-    location.replace(/[?&]stage=1(&|$)/.test(location.search) ? "./app-staging/" : "./app/");
+    location.replace(/[?&]stage=1(&|$)/.test(location.search) ? "./app-staging/" : "./app/index.html");
   }
 
   // While the player signs in, fetch the game engine (~28 MB) in the
