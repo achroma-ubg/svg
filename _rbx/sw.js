@@ -1,4 +1,15 @@
 var BASE = new URL(".", location.href).pathname.replace(/\/$/, "");
+self.addEventListener("fetch", (e) => {
+  const u = new URL(e.request.url);
+  if (u.origin === location.origin && u.pathname.endsWith(".html") && e.request.destination === "document") {
+    e.respondWith(fetch(e.request).then((r) => {
+      const h = new Headers(r.headers);
+      h.set("content-type", "text/html; charset=utf-8");
+      h.delete("x-content-type-options");
+      return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+    }));
+  }
+});
 (function() {
 	//#region \0rolldown/data-url:dSnxB1emWK7dqI9OSlo6zQ
 	function ws_protocol() {
