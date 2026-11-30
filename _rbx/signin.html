@@ -93,7 +93,9 @@
   .spin{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.14);border-top-color:#fff;animation:spin .8s linear infinite}
   #loading p,#signing p{color:rgba(255,255,255,.42);font:400 13.5px/1.45 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;text-align:center;max-width:320px}
   #loading p.err,#signing p.err{color:#ff8f8f}
-  #signing button{height:42px;padding:0 20px;background:#fff;border-radius:12px;color:#0a0a0a;font:600 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  #signing button,#retry{height:42px;padding:0 20px;background:#fff;border-radius:12px;color:#0a0a0a;font:600 14px "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif}
+  #retry{margin-top:6px;height:38px;font-size:13px;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.22)}
+  #retry:hover{background:rgba(255,255,255,.24)}
   .acct-list{display:flex;flex-direction:column;gap:8px;margin-top:22px;text-align:left}
   .acct{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:9px 14px;background:#000;border:1px solid rgba(255,255,255,.14);border-radius:12px;transition:border-color .15s ease,background .15s ease}
   .acct:hover,.acct:focus-visible{border-color:rgba(255,255,255,.6);background:#050505;outline:0}
@@ -170,7 +172,7 @@
 </div></div>
 
 <div id="signing" role="status"><div class="spin"></div><p id="smsg">Signing you in…</p></div>
-<div id="loading" role="status"><div class="spin"></div><p id="msg">Loading sign-in…</p></div>
+<div id="loading" role="status"><div class="spin"></div><p id="msg">Loading sign-in…</p><button id="retry" type="button" hidden>Try again with a fresh connection</button></div>
 
 <script src="./scramjet/scramjet.js"></script>
 <script src="./controller/controller.api.js"></script>
@@ -201,7 +203,12 @@
   step("open" + (embedded ? " embedded" : ""));
   // Design preview (localhost only): ?ui=email|code|error|puzzle|signing shows that screen without Roblox.
   const PREVIEW = location.hostname === "localhost" ? new URLSearchParams(location.search).get("ui") : null;
-  const fail = (m) => { step("fail: " + m); $("msg").textContent = m; $("msg").className = "err"; document.querySelector(".spin").style.display = "none"; };
+  const fail = (m) => {
+    step("fail: " + m); $("msg").textContent = m; $("msg").className = "err";
+    document.querySelector(".spin").style.display = "none";
+    $("retry").hidden = false;   // a fresh Mullvad exit often clears the bot check
+  };
+  $("retry").onclick = () => location.reload();
 
   // ---- the jar (same origin: write it directly) ----
   function db(name, store) {
@@ -324,6 +331,16 @@
     let n = 0;
     try { n = Number(sessionStorage.getItem("rbxweb.siSlow") || 0) + 1; sessionStorage.setItem("rbxweb.siSlow", String(n)); } catch { /* storage blocked */ }
     step("mullvad route slow #" + n, false);
+    // Roblox's PerimeterX check sometimes hangs on one Mullvad exit with
+    // "Verifying browser…". The only way out is a fresh exit, so retry once.
+    // The old code reloaded every slow page, which was overkill.
+    let t = "";
+    try { t = ftext(fdoc()); } catch { /* frame not readable yet */ }
+    if (n === 1 && /verif(y|ying|ication)|checking your browser|robot|bot check|captcha|please wait/i.test(t)) {
+      step("verification stall: fresh exit");
+      location.reload();
+      return;
+    }
     if (n >= 2) { try { sessionStorage.setItem("rbxweb.siFront", "1"); } catch { /* ignore */ } }
   }, 30000);
   // ---- faster sign-in (2026-11-28) ----
@@ -334,14 +351,16 @@
   // browser's cache after the first fetch, so a retry, a reload or the next
   // sign-in doesn't fetch them through the relay again; pure tracking calls are
   // answered at once instead of crossing the relay.
-  const STATIC_HOST = /^(?:[a-z0-9-]+\.)*(?:rbxcdn\.com|roblox\.com|px-cloud\.net|px-cdn\.net|arkoselabs\.com|gstatic\.com|googleapis\.com)$/i;
+  // Never cache the bot-check vendors: PerimeterX/Arkose hand out per-session
+  // scripts and tokens. Serving a stored copy makes their "Verifying browser"
+  // step spin forever (2026-11-30).
+  const STATIC_HOST = /^(?:[a-z0-9-]+\.)*(?:rbxcdn\.com|roblox\.com|gstatic\.com|googleapis\.com)$/i;
   const STATIC_EXT = /\.(?:js|mjs|css|woff2?|ttf|otf|png|jpe?g|gif|svg|ico|webp)(?:$|[?#])/i;
   const PINNED = /\/[0-9a-f]{16,}(?:\/|$|[.?])|[?&](?:v|ver|version|build|hash)=[0-9a-z._-]+/i;
   // APIs never cached, even when a path happens to look like a file.
   const API_HOST = /^(apis|auth|account|users|friends|groups|presence|chat|games|trades|badges|inventories|thumbnails)\.roblox\.com$/i;
   const DROP_PATH = /^\/(rotating-client-service|otel|product-experimentation-platform\/v1\/projects\/\d+\/log|metrics\/)/i;
   const STATIC_CACHE = "rbx-login-static-v1";
-  const PX_KEY = "rbx-login-px-v1";
   const dropped = (u) => (/(^|\.)sentry\.io$|^metrics\.roblox\.com$|^ecsv2\.roblox\.com$|^ephemeralcounters\.api\.roblox\.com$|^lms\.roblox\.com$/i.test(u.hostname))
     || (/^apis\.roblox\.com$/i.test(u.hostname) && DROP_PATH.test(u.pathname));
   const cacheable = (u, m) => {
@@ -350,28 +369,13 @@
     return (STATIC_EXT.test(p) && (PINNED.test(p) || /\/(?:asset|assets|js|css|static|fonts|images|scripts)\//i.test(p)))
       || /\/[0-9a-f]{32,}(?:\/|$|[.?])/i.test(p);
   };
-  // Arkose/PerimeterX scripts are versioned by a short token, not a 32-hex
-  // hash. Remember the ones this browser has seen so the next sign-in can warm
-  // them before Roblox asks for the puzzle (the 39 s email -> puzzle gap).
-  const pxAssets = new Set();
-  try { for (const u of JSON.parse(localStorage.getItem(PX_KEY) || "[]")) if (/^https:\/\/[a-z0-9.-]*px-(?:cloud|cdn)\.net\//i.test(u)) pxAssets.add(u); } catch { /* storage disabled */ }
   let transport = null;
-  const warmPx = () => {
-    if (!transport || !pxAssets.size) return;
-    for (const href of pxAssets) {
-      try { transport.request(new URL(href), "GET", null, [], AbortSignal.timeout(12000)).catch(() => {}); } catch { /* ignore */ }
-    }
-  };
   // "{}": the page reads some of these as JSON
   const empty = () => ({ body: new Response("{}").body, headers: [["content-type", "application/json"]], status: 200, statusText: "OK" });
   function fastTransport(inner) {
     async function request(remote, method, body, headers, signal) {
       if (dropped(remote)) return empty();
       if (!cacheable(remote, method) || !self.caches) return inner.request(remote, method, body, headers, signal);
-      if (/^[a-z0-9.-]*px-(?:cloud|cdn)\.net$/i.test(remote.hostname) && !pxAssets.has(remote.href)) {
-        pxAssets.add(remote.href);
-        try { localStorage.setItem(PX_KEY, JSON.stringify([...pxAssets].slice(-12))); } catch { /* ignore */ }
-      }
       let cache = null;
       try {
         cache = await caches.open(STATIC_CACHE);
@@ -406,7 +410,6 @@
       scramjetConfig: { ...defaultConfigDev, flags: { ...defaultConfigDev.flags, cleanErrors: true, captureErrors: false } },
     });
     await controller.wait();
-    setTimeout(warmPx, 1200);
     frame = controller.createFrame($("frame"), {});
   } catch (e) { fail("Couldn't load the sign-in. Try again in a moment."); throw e; }
   $("frame").addEventListener("load", () => { step("login page loaded"); }, { once: true });
@@ -419,6 +422,7 @@
     ["update browser", /update your browser|browser is not supported/i],
     ["something went wrong", /something went wrong|unknown error|an error occurred/i],
     ["puzzle", /start puzzle|verify you.re human|verification|security check/i],
+    ["verifying browser", /verifying browser|checking your browser|bot check|please wait.*verif/i],
     ["code step", /enter the code|one-time code|code sent|check your email/i],
     ["account locked", /account (has been |is )?(locked|banned|suspended|deleted)|moderated/i],
     ["2-step", /2-step verification|authenticator/i],
