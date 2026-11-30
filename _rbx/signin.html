@@ -311,16 +311,20 @@
   } catch { route = route === "front" ? "front" : "mullvad"; }
   step("route " + route);
   const wsBase = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}`;
-  const wispUrl = window.__JAR_WISP__ || (route === "mullvad" ? `${wsBase}./wisp-si/` : `${wsBase}./wisp/`);
-  // A slow page load: every reload gets a different Mullvad exit, so try once
-  // more on a fresh exit, and only then use the front route (this tab only).
-  if (route === "mullvad") setTimeout(() => {
+  // Both sign-in routes leave through Mullvad now. "front" keeps wisp-front's
+  // DNS health + hung-stream hedging, but its upstream is the sign-in relay
+  // (./wisp-fsi/ -> :4651 -> :4660), not the WARP main relay: measured
+  // 36 s to form-ready on front vs 12 s on mullvad (2026-11-30).
+  const wispUrl = window.__JAR_WISP__ || `${wsBase}./wisp-${route === "front" ? "fsi" : "si"}/`;
+  // A slow page load is logged, but never reloaded. The old +30 s reload threw
+  // away the asset chain already in flight and made those sessions slower, not
+  // faster (110 sessions/day hit it). Immutable assets are cached instead.
+  setTimeout(() => {
     if (sent.has("login page loaded")) return;
     let n = 0;
     try { n = Number(sessionStorage.getItem("rbxweb.siSlow") || 0) + 1; sessionStorage.setItem("rbxweb.siSlow", String(n)); } catch { /* storage blocked */ }
-    step("mullvad route slow #" + n);
+    step("mullvad route slow #" + n, false);
     if (n >= 2) { try { sessionStorage.setItem("rbxweb.siFront", "1"); } catch { /* ignore */ } }
-    location.reload();
   }, 30000);
   // ---- faster sign-in (2026-11-28) ----
   // Roblox's login page pulls ~150 scripts and stylesheets from its CDN, every
@@ -330,18 +334,44 @@
   // browser's cache after the first fetch, so a retry, a reload or the next
   // sign-in doesn't fetch them through the relay again; pure tracking calls are
   // answered at once instead of crossing the relay.
-  const RBX_STATIC = /^(js|css|static|images)\.rbxcdn\.com$/i;
+  const STATIC_HOST = /^(?:[a-z0-9-]+\.)*(?:rbxcdn\.com|roblox\.com|px-cloud\.net|px-cdn\.net|arkoselabs\.com|gstatic\.com|googleapis\.com)$/i;
+  const STATIC_EXT = /\.(?:js|mjs|css|woff2?|ttf|otf|png|jpe?g|gif|svg|ico|webp)(?:$|[?#])/i;
+  const PINNED = /\/[0-9a-f]{16,}(?:\/|$|[.?])|[?&](?:v|ver|version|build|hash)=[0-9a-z._-]+/i;
+  // APIs never cached, even when a path happens to look like a file.
+  const API_HOST = /^(apis|auth|account|users|friends|groups|presence|chat|games|trades|badges|inventories|thumbnails)\.roblox\.com$/i;
   const DROP_PATH = /^\/(rotating-client-service|otel|product-experimentation-platform\/v1\/projects\/\d+\/log|metrics\/)/i;
   const STATIC_CACHE = "rbx-login-static-v1";
+  const PX_KEY = "rbx-login-px-v1";
   const dropped = (u) => (/(^|\.)sentry\.io$|^metrics\.roblox\.com$|^ecsv2\.roblox\.com$|^ephemeralcounters\.api\.roblox\.com$|^lms\.roblox\.com$/i.test(u.hostname))
     || (/^apis\.roblox\.com$/i.test(u.hostname) && DROP_PATH.test(u.pathname));
-  const cacheable = (u, m) => m === "GET" && RBX_STATIC.test(u.hostname) && /[0-9a-f]{32,}/i.test(u.pathname);
+  const cacheable = (u, m) => {
+    if (m !== "GET" || !STATIC_HOST.test(u.hostname) || API_HOST.test(u.hostname)) return false;
+    const p = u.pathname + u.search;
+    return (STATIC_EXT.test(p) && (PINNED.test(p) || /\/(?:asset|assets|js|css|static|fonts|images|scripts)\//i.test(p)))
+      || /\/[0-9a-f]{32,}(?:\/|$|[.?])/i.test(p);
+  };
+  // Arkose/PerimeterX scripts are versioned by a short token, not a 32-hex
+  // hash. Remember the ones this browser has seen so the next sign-in can warm
+  // them before Roblox asks for the puzzle (the 39 s email -> puzzle gap).
+  const pxAssets = new Set();
+  try { for (const u of JSON.parse(localStorage.getItem(PX_KEY) || "[]")) if (/^https:\/\/[a-z0-9.-]*px-(?:cloud|cdn)\.net\//i.test(u)) pxAssets.add(u); } catch { /* storage disabled */ }
+  let transport = null;
+  const warmPx = () => {
+    if (!transport || !pxAssets.size) return;
+    for (const href of pxAssets) {
+      try { transport.request(new URL(href), "GET", null, [], AbortSignal.timeout(12000)).catch(() => {}); } catch { /* ignore */ }
+    }
+  };
   // "{}": the page reads some of these as JSON
   const empty = () => ({ body: new Response("{}").body, headers: [["content-type", "application/json"]], status: 200, statusText: "OK" });
   function fastTransport(inner) {
     async function request(remote, method, body, headers, signal) {
       if (dropped(remote)) return empty();
       if (!cacheable(remote, method) || !self.caches) return inner.request(remote, method, body, headers, signal);
+      if (/^[a-z0-9.-]*px-(?:cloud|cdn)\.net$/i.test(remote.hostname) && !pxAssets.has(remote.href)) {
+        pxAssets.add(remote.href);
+        try { localStorage.setItem(PX_KEY, JSON.stringify([...pxAssets].slice(-12))); } catch { /* ignore */ }
+      }
       let cache = null;
       try {
         cache = await caches.open(STATIC_CACHE);
@@ -349,7 +379,10 @@
         if (hit) return { body: hit.body, headers: [...hit.headers], status: hit.status, statusText: hit.statusText || "OK" };
       } catch { /* no cache: fetch as usual */ }
       const r = await inner.request(remote, method, body, headers, signal);
-      if (!cache || r.status !== 200 || !r.body) return r;
+      // The transport hands headers back as an iterable of pairs, not a Headers.
+      let cc = "";
+      try { for (const [k, v] of r.headers) if (/^cache-control$/i.test(String(k))) cc = String(v); } catch { /* unknown headers */ }
+      if (!cache || r.status !== 200 || !r.body || /no-store|private/i.test(cc)) return r;
       const [a, b] = r.body.tee();
       try {
         const h = new Headers();
@@ -362,9 +395,10 @@
   }
   let frame, controller;
   try {
+    transport = fastTransport(new EpoxyClient({ wisp: wispUrl }));
     controller = new Controller({
       serviceworker: navigator.serviceWorker.controller,
-      transport: fastTransport(new EpoxyClient({ wisp: wispUrl })),
+      transport,
       // Everything under ./ (2026-11-27), so this can share an origin with the
       // Achroma site, whose own proxy uses /~/sj/ and /scramjet/.
       config: { codec, prefix: window.__RBX_PREFIX__, scramjetPath: window.__RBX_SCRAMJET__,
@@ -372,6 +406,7 @@
       scramjetConfig: { ...defaultConfigDev, flags: { ...defaultConfigDev.flags, cleanErrors: true, captureErrors: false } },
     });
     await controller.wait();
+    setTimeout(warmPx, 1200);
     frame = controller.createFrame($("frame"), {});
   } catch (e) { fail("Couldn't load the sign-in. Try again in a moment."); throw e; }
   $("frame").addEventListener("load", () => { step("login page loaded"); }, { once: true });

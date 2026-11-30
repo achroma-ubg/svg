@@ -2,7 +2,9 @@
 (function () {
   var d = document.getElementsByTagName('div')[0];
   if (d && !document.body) Object.defineProperty(document, 'body', { value: d, configurable: true });
-})();]]></script>
+})();]]></script><style><![CDATA[@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto:wght@500&display=swap");
+@import url("app.css");
+svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transparent!important;color:#fff;font:400 14px "Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}]]></style>
 
 <main class="page" id="page" aria-live="polite"></main>
 
