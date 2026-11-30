@@ -104,37 +104,71 @@
 
 
 
-<script><![CDATA[(function(){
+<script><![CDATA[window.__RBX_BOOT__ = (async function(){
   var base = new URL('./', document.baseURI);
   window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
-  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
-  window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
-    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/_rbx/wisp/';
-  window.__JAR_SW__ = window.__JAR_WISP__
-    ? './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__) : './sw.js';
   window.__RBX_API__ = base.href + 'api';
   window.__RBX_PREFIX__ = base.pathname + 'sj/';
   window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
   window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
   window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+  // The portable shim picks the first endpoint that actually answers at
+  // startup. Wait for that probe before choosing the wisp relay; otherwise
+  // the worker registers against the static host (404 on upgrade).
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  var gate = null;
+  try {
+    if (window.parent !== window && window.parent.__achromaGate) gate = window.parent.__achromaGate;
+    if (!gate && window.top !== window && window.top.__achromaGate) gate = window.top.__achromaGate;
+  } catch (e) {}
+  if (gate) {
+    var picked = await Promise.race([
+      Promise.resolve(gate).catch(function () { return null; }),
+      new Promise(function (r) { setTimeout(function () { r(null); }, 15000); }),
+    ]);
+    if (picked) {
+      api = picked;
+      try { localStorage.setItem('achroma-portable-api', picked); } catch (e) {}
+    }
+  }
+  if (!api) api = 'https://bikesense.org';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
 })();]]></script>
-<script><![CDATA[(function(){
+<script><![CDATA[window.__RBX_BOOT__ = (async function(){
   var base = new URL('./', document.baseURI);
   window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
-  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
-  window.__JAR_WISP__ = api ? api.replace(/^http/, 'ws') + '/_rbx/wisp/'
-    : (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host + '/_rbx/wisp/';
-  window.__JAR_SW__ = window.__JAR_WISP__
-    ? './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__) : './sw.js';
   window.__RBX_API__ = base.href + 'api';
   window.__RBX_PREFIX__ = base.pathname + 'sj/';
   window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
   window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
   window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+  // The portable shim picks the first endpoint that actually answers at
+  // startup. Wait for that probe before choosing the wisp relay; otherwise
+  // the worker registers against the static host (404 on upgrade).
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  var gate = null;
+  try {
+    if (window.parent !== window && window.parent.__achromaGate) gate = window.parent.__achromaGate;
+    if (!gate && window.top !== window && window.top.__achromaGate) gate = window.top.__achromaGate;
+  } catch (e) {}
+  if (gate) {
+    var picked = await Promise.race([
+      Promise.resolve(gate).catch(function () { return null; }),
+      new Promise(function (r) { setTimeout(function () { r(null); }, 15000); }),
+    ]);
+    if (picked) {
+      api = picked;
+      try { localStorage.setItem('achroma-portable-api', picked); } catch (e) {}
+    }
+  }
+  if (!api) api = 'https://bikesense.org';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
 })();]]></script>
 <script src="./scramjet/scramjet.js"><![CDATA[]]></script>
 <script src="./controller/controller.api.js"><![CDATA[]]></script>
-<script><![CDATA[(async function () {
+<script><![CDATA[(async function () { await window.__RBX_BOOT__; 
   // The sign-in, on the Roblox host (served by the engine at ./signin).
   // Roblox's own login runs through Scramjet in the frame; when a session
   // appears in Scramjet's cookie jar it goes into this origin's jar (IndexedDB
