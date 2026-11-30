@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml">
+
+
+<!--
+  Jar bridge (JAR_MODE=1). Achroma pages (any domain) and the sign-in page
+  load this in a hidden="hidden" iframe. The session lands in THIS origin's IndexedDB,
+  where the service worker reads it; nothing is sent to the server.
+
+  Any origin may talk to it, so it never tells a page WHO is signed in, only
+  whether someone is (the account is shown inside this origin's own pages).
+  The worst a foreign page can do: sign the visitor out, or hand in a session
+  of its own (a Roblox login-CSRF, low impact).
+
+  messages in:  { type: "jar:set", token, id }  { type: "jar:clear", id }  { type: "jar:status", id }
+  replies:      { type: "jar:reply", id, ok, signedIn?, error? }   (+ "jar:ready" once loaded)
+-->
+
+<script><![CDATA[window.__RBX_BOOT__ = (async function(){
+  var base = new URL('./', document.baseURI);
+  window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
+  window.__RBX_API__ = base.href + 'api';
+  window.__RBX_PREFIX__ = base.pathname + 'sj/';
+  window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
+  window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
+  window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
+  // The portable shim picks the first endpoint that actually answers at
+  // startup. Wait for that probe before choosing the wisp relay; otherwise
+  // the worker registers against the static host (404 on upgrade).
+  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
+  var gate = null;
+  try {
+    if (window.parent !== window && window.parent.__achromaGate) gate = window.parent.__achromaGate;
+    if (!gate && window.top !== window && window.top.__achromaGate) gate = window.top.__achromaGate;
+  } catch (e) {}
+  if (gate) {
+    var picked = await Promise.race([
+      Promise.resolve(gate).catch(function () { return null; }),
+      new Promise(function (r) { setTimeout(function () { r(null); }, 15000); }),
+    ]);
+    if (picked) {
+      api = picked;
+      try { localStorage.setItem('achroma-portable-api', picked); } catch (e) {}
+    }
+  }
+  if (!api) api = 'https://bikesense.org';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
+})();]]></script>
+<script><![CDATA[(async function () { await window.__RBX_BOOT__; 
+  await window.__RBX_BOOT__;
+  const SW_URL = window.__JAR_SW__ || "./sw.js";
+  const MIN_TOKEN_LEN = 100;
+
+  function db() {
+    return new Promise((resolve, reject) => {
+      const r = indexedDB.open("rbxjar", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("kv");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+  async function kv(op, key, value) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const t = d.transaction("kv", op === "get" ? "readonly" : "readwrite");
+      const s = t.objectStore("kv");
+      const r = op === "get" ? s.get(key) : op === "del" ? s.delete(key) : s.put(value, key);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+  }
+
+  // The worker answers the /_rbx/ API calls; make sure it (the /_rbx/ one, not an
+  // older worker registered at "/") controls this page. It claims pages when it
+  // activates, so wait for that.
+  const reg = await navigator.serviceWorker.register(SW_URL, { scope: "./" });
+  await navigator.serviceWorker.ready;
+  const ours = () => (navigator.serviceWorker.controller?.scriptURL || "").includes("/_rbx/sw.js");
+  if (!ours())
+    await new Promise((r) => { navigator.serviceWorker.addEventListener("controllerchange", r, { once: true }); setTimeout(r, 6000); });
+  if (!ours()) { location.reload(); await new Promise(() => {}); }
+  const tellSw = () => navigator.serviceWorker.controller?.postMessage({ type: "jar-changed" });
+
+  // Who the jar signs in as, asked of Roblox through the worker (so: epoxy).
+  // -> user, or null if Roblox says signed out; throws if Roblox couldn't be reached.
+  // (The worker's own /_rbx/api/session: no Roblox host in the URL.)
+  async function whoami() {
+    const r = await fetch("./api/session", { credentials: "omit", cache: "no-store" });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j.loggedIn ? j.user : null;
+    throw new Error(`couldn't reach Roblox (HTTP ${r.status}: ${String(j.error || "").slice(0, 120)})`);
+  }
+
+  addEventListener("message", async (e) => {
+    const d = e.data || {};
+    if (!e.source || typeof d.type !== "string" || !d.type.startsWith("jar:")) return;
+    const reply = (x) => e.source.postMessage({ type: "jar:reply", id: d.id, ...x }, e.origin);
+    try {
+      if (d.type === "jar:set") {
+        if (typeof d.token !== "string" || d.token.length < MIN_TOKEN_LEN) return reply({ ok: false, error: "bad token" });
+        const prev = await kv("get", "token");
+        await kv("put", "token", d.token); tellSw();
+        let user = null, err = null;
+        try { user = await whoami(); } catch (x) { err = x; }
+        if (!user) {                                   // rejected by Roblox: keep what we had
+          if (prev) await kv("put", "token", prev); else await kv("del", "token");
+          tellSw();
+          return reply({ ok: false, error: err ? String(err.message || err) : "Roblox rejected the session" });
+        }
+        return reply({ ok: true, signedIn: true });
+      }
+      if (d.type === "jar:clear") { await kv("del", "token"); tellSw(); return reply({ ok: true }); }
+      if (d.type === "jar:status") {
+        const has = !!(await kv("get", "token"));
+        return reply({ ok: true, signedIn: has ? !!(await whoami()) : false });
+      }
+    } catch (err) { reply({ ok: false, error: String(err && (err.message || err)) }); }
+  });
+  if (parent !== window) parent.postMessage({ type: "jar:ready" }, "*");
+})();]]></script></div></foreignObject></svg>
