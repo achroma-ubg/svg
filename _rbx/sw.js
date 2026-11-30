@@ -2468,8 +2468,8 @@ self.addEventListener("fetch", (e) => {
 		if (sj && sj.shouldRoute(e)) e.respondWith(sj.route(e).then((r) => {
 			if (e.request.destination !== "iframe" && e.request.destination !== "document") return r;
 			const h = new Headers(r.headers);
-			h.set("document-isolation-policy", "isolate-and-credentialless");
-			h.set("cross-origin-embedder-policy", "credentialless");
+			
+			
 			return new Response(r.body, {
 				status: r.status,
 				statusText: r.statusText,
