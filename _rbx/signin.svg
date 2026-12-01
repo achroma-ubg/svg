@@ -584,6 +584,11 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
       ready = true; $("loading").classList.add("done"); $("form").classList.add("on"); $("f-go").disabled = false;
       $("fhint").textContent = "Roblox may ask for a short audio check first."; $("f-email").focus();
       step("form ready");
+      // 2026-12-01: a "too many attempts" retry (below) reloaded this page for a fresh
+      // Mullvad exit: send the same email again by itself.
+      let again = "";
+      try { again = sessionStorage.getItem("rbxweb.tmEmail") || ""; sessionStorage.removeItem("rbxweb.tmEmail"); } catch { /* storage blocked */ }
+      if (again) { $("f-email").value = again; step("too many: resend on fresh exit"); setTimeout(() => $("card").requestSubmit(), 300); }
     }
     const t = ftext(d);
     for (const [name, re] of SIGNS) if (re.test(t)) step("shows: " + name);
@@ -598,9 +603,30 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
       tagArkose(d);
       if (arkose(d)) { driveArkose(d); if (state !== "puzzle") go("puzzle"); if (!$("frame").classList.contains("show")) showFrame("puzzle"); return; }
       if (state === "puzzle") { hideFrame(); go("sending"); }   // puzzle done (or closed): wait for Roblox's next step
-      if (codeInputs(dlg, d).length) { toCode(""); return; }
+      if (codeInputs(dlg, d).length) { try { sessionStorage.removeItem("rbxweb.tmRetry"); } catch { /* ignore */ } toCode(""); return; }
       const err = dlgError(dlg) || (Date.now() - stateAt > 1500 ? (d.querySelector(".text-error") || {}).innerText : "");
-      if (err && Date.now() - stateAt > 1500) { step("roblox error: " + err.slice(0, 60)); toEmail(err.trim()); return; }
+      if (err && Date.now() - stateAt > 1500) {
+        step("roblox error: " + err.slice(0, 60));
+        // Roblox limits code e-mails per address: every load of this page leaves through
+        // its own Mullvad exit, and some exits are already limited by other Mullvad users.
+        // Reload for a fresh exit and resend, twice; after that it's the account's limit.
+        if (/too many attempts|try again later|rate limit/i.test(err)) {
+          let n = 0;
+          try { n = Number(sessionStorage.getItem("rbxweb.tmRetry") || 0); } catch { /* ignore */ }
+          if (n < 2) {
+            try { sessionStorage.setItem("rbxweb.tmRetry", String(n + 1)); sessionStorage.setItem("rbxweb.tmEmail", $("f-email").value.trim()); } catch { /* ignore */ }
+            step("too many: fresh exit #" + (n + 1));
+            setErr("Roblox is busy on this route. Trying another one…");
+            setTimeout(() => location.reload(), 600);
+            return;
+          }
+          try { sessionStorage.removeItem("rbxweb.tmRetry"); } catch { /* ignore */ }
+          toEmail("Roblox has sent this account too many codes for now. Wait about 10 minutes, then try again.");
+          return;
+        }
+        toEmail(err.trim());
+        return;
+      }
       if (Date.now() - stateAt > 90000) toEmail("Roblox didn't answer. Try again.");
     } else if (state === "code" || state === "checking" || state === "accounts") {
       const dlg = dialog(d);
