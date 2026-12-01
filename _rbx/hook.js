@@ -526,8 +526,31 @@
     // log how far the engine download got, whether the server join ran, and the first frame.
     const gsid = (() => { try { let v = sessionStorage.getItem("rbxweb.gsid"); if (!v) { v = Math.random().toString(36).slice(2, 10); sessionStorage.setItem("rbxweb.gsid", v); } return v; } catch (e) { return "nostore"; } })();
     const stage = (m) => { try { navigator.sendBeacon(PROXY_ORIGIN + "/_rbx/diag?k=stage&m=" + encodeURIComponent(gsid + " p" + placeId + " +" + Math.round((Date.now() - started) / 1000) + "s " + m)); } catch (e) { /* diagnostics only */ } };
-    stage("page " + location.pathname.replace(/^\/_rbx\/_\/[^/]+/, "").slice(0, 50) + " ctl=" + (navigator.serviceWorker && navigator.serviceWorker.controller ? 1 : 0));
+    stage("page " + location.host + " " + location.pathname.replace(/^\/_rbx\/_\/[^/]+/, "").slice(0, 50) + " ctl=" + (navigator.serviceWorker && navigator.serviceWorker.controller ? 1 : 0));
     window.__rbxFirstFrame = () => stage("first frame");
+    // Where the start page sends people (Chrome's Navigation API names the destination),
+    // and (2026-12-01) keep it inside the proxy: Roblox's start page sends a player whose
+    // sign-in check fails straight to the real www.roblox.com, which school filters block,
+    // so 214 of 219 games "closed" within seconds. A jump to Roblox's login goes back to
+    // Achroma's own sign-in; any other jump to a roblox.com address goes through the proxy.
+    try {
+      if (window.navigation) navigation.addEventListener("navigate", (e) => {
+        let u = null;
+        try { u = new URL(e.destination.url); stage("nav " + e.navigationType + " " + (u.origin === location.origin ? "" : u.host) + u.pathname.replace(/^\/_rbx\/_\/[^/]+/, "").slice(0, 60) + (u.search ? "?" + u.search.slice(1, 60) : "")); } catch (e2) { /* diagnostics only */ }
+        if (!u || u.origin === location.origin || !/(^|\.)roblox\.com$/i.test(u.hostname) || !e.cancelable) return;
+        e.preventDefault();
+        if (/^\/(login|newlogin|signup)\b/i.test(u.pathname)) {
+          stage("kept: login -> achroma sign-in");
+          // Achroma's Roblox tab redraws its own sign-in on this message; outside it, open ours.
+          if (parent !== window) { try { parent.postMessage({ type: "webblox:signed-out", reason: "expired" }, "*"); } catch (e3) { /* no parent */ } }
+          else location.replace("/_rbx/signin");
+          return;
+        }
+        const enc = btoa(u.hostname.toLowerCase()).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        stage("kept: " + u.hostname + " via proxy");
+        location.assign("/_rbx/_/" + enc + u.pathname + u.search + u.hash);
+      });
+    } catch (e) { /* no Navigation API */ }
     addEventListener("pagehide", () => {
       let wasm = "none", join = "none";
       try {
