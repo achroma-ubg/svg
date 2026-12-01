@@ -211,4 +211,42 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       }, 1500);
     }
   })();
+
+  // Monetag in-page push, zone 12344049 (2026-12-01, the user's go after the staging test).
+  // Limited like the old Adcash slider: first ad 30 s after opening, at most one ad per 15
+  // min per browser (the tag isn't even loaded inside that window), one card on screen,
+  // bottom right. Lives inside the Adsterra block so build-portable.mjs copies it into
+  // every portable shell too.
+  (function () {
+    var ZONE = '12344049', KEY = 'achroma-ipp-shown', GAP = 15 * 60 * 1000, DELAY = 30000, CARD = 82;
+    function last() { try { return +localStorage.getItem(KEY) || 0; } catch (e) { return Date.now(); } }
+    function mark() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
+    var showing = null;
+    function hide(f) { f.style.setProperty('display', 'none', 'important'); }
+    function place(f) {
+      var s = f.style;
+      s.setProperty('top', 'auto', 'important'); s.setProperty('bottom', '12px', 'important');
+      s.setProperty('left', 'auto', 'important'); s.setProperty('right', '12px', 'important');
+      s.setProperty('height', CARD + 'px', 'important');
+    }
+    function handle(f) {
+      if (showing && showing !== f && showing.isConnected) return hide(f);      // one on screen
+      if (!showing && Date.now() - last() < GAP) return hide(f);               // 15 min gap
+      if (!showing) { showing = f; mark(); }
+      place(f);
+      new MutationObserver(function () {                                       // Monetag re-styles it
+        if (f.style.getPropertyValue('top') !== 'auto' || parseInt(f.style.getPropertyValue('height'), 10) > CARD) place(f);
+      }).observe(f, { attributes: true, attributeFilter: ['style'] });
+    }
+    new MutationObserver(function (ms) {
+      ms.forEach(function (m) {
+        m.addedNodes.forEach(function (n) { if (n.tagName === 'IFRAME') handle(n); });
+        m.removedNodes.forEach(function (n) { if (n === showing) { showing = null; mark(); } });
+      });
+    }).observe(document.documentElement, { childList: true });
+    setTimeout(function () {
+      if (Date.now() - last() < GAP) return;
+      (function (s) { s.dataset.zone = ZONE, s.src = 'https://nap5k.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+    }, DELAY);
+  })();
 ]]></script></body></html></foreignObject></svg>
