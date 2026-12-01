@@ -218,6 +218,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
   // bottom right. Lives inside the Adsterra block so build-portable.mjs copies it into
   // every portable shell too.
   (function () {
+    // our own counters (/api/rt/e): ipp:load = tag loaded, ipp:shown = an ad appeared, ipp:skip = inside the 15 min gap
+    function tally(k) { try { fetch('/api/rt/e', { method: 'POST', body: k, keepalive: true, credentials: 'omit', headers: { 'Content-Type': 'text/plain' } }).catch(function () {}); } catch (e) {} }
     var ZONE = '12344049', KEY = 'achroma-ipp-shown', GAP = 15 * 60 * 1000, DELAY = 30000, CARD = 82;
     function last() { try { return +localStorage.getItem(KEY) || 0; } catch (e) { return Date.now(); } }
     function mark() { try { localStorage.setItem(KEY, String(Date.now())); } catch (e) {} }
@@ -232,7 +234,7 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
     function handle(f) {
       if (showing && showing !== f && showing.isConnected) return hide(f);      // one on screen
       if (!showing && Date.now() - last() < GAP) return hide(f);               // 15 min gap
-      if (!showing) { showing = f; mark(); }
+      if (!showing) { showing = f; mark(); tally('ipp:shown'); }
       place(f);
       new MutationObserver(function () {                                       // Monetag re-styles it
         if (f.style.getPropertyValue('top') !== 'auto' || parseInt(f.style.getPropertyValue('height'), 10) > CARD) place(f);
@@ -245,7 +247,8 @@ j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
       });
     }).observe(document.documentElement, { childList: true });
     setTimeout(function () {
-      if (Date.now() - last() < GAP) return;
+      if (Date.now() - last() < GAP) { tally('ipp:skip'); return; }
+      tally('ipp:load');
       (function (s) { s.dataset.zone = ZONE, s.src = 'https://nap5k.com/tag.min.js'; })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
     }, DELAY);
   })();

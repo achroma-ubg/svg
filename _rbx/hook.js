@@ -521,6 +521,23 @@
       tell({ e: "exit", p: placeId, r: reason, s: Math.round((Date.now() - started) / 1000) });
     }
     tell({ e: "play", p: placeId });
+    // Stage trail (2026-12-01): 214 of 219 games "closed" within 30 s and almost none drew a
+    // frame. One id per tab links the pages a game start goes through; on leaving a page we
+    // log how far the engine download got, whether the server join ran, and the first frame.
+    const gsid = (() => { try { let v = sessionStorage.getItem("rbxweb.gsid"); if (!v) { v = Math.random().toString(36).slice(2, 10); sessionStorage.setItem("rbxweb.gsid", v); } return v; } catch (e) { return "nostore"; } })();
+    const stage = (m) => { try { navigator.sendBeacon(PROXY_ORIGIN + "/_rbx/diag?k=stage&m=" + encodeURIComponent(gsid + " p" + placeId + " +" + Math.round((Date.now() - started) / 1000) + "s " + m)); } catch (e) { /* diagnostics only */ } };
+    stage("page " + location.pathname.replace(/^\/_rbx\/_\/[^/]+/, "").slice(0, 50) + " ctl=" + (navigator.serviceWorker && navigator.serviceWorker.controller ? 1 : 0));
+    window.__rbxFirstFrame = () => stage("first frame");
+    addEventListener("pagehide", () => {
+      let wasm = "none", join = "none";
+      try {
+        for (const e of performance.getEntriesByType("resource")) {
+          if (/WebClient\.wasm/.test(e.name)) wasm = (e.responseEnd ? "done " + Math.round(e.duration / 1000) + "s " : "loading ") + Math.round((e.encodedBodySize || e.transferSize || 0) / 1e6) + "MB";
+          if (/join-game/.test(e.name)) join = "sent";
+        }
+      } catch (e) { /* no timing */ }
+      stage("hide wasm=" + wasm + " join=" + join + " vis=" + document.visibilityState);
+    });
     // The player reports how a game ended to the tab that opened it (meant
     // for a popup); here there's none, so stand one in.
     try {
@@ -855,7 +872,7 @@
       }, 40000);
       const mark = function () {
         if (inFrame) return;
-        if (ttf === null) ttf = Math.round(performance.now());
+        if (ttf === null) { ttf = Math.round(performance.now()); try { window.__rbxFirstFrame && window.__rbxFirstFrame(); } catch (e) { /* diagnostics only */ } }
         inFrame = true; queueMicrotask(() => { inFrame = false; });
         if (!gl) gl = this;
         const now = performance.now();
