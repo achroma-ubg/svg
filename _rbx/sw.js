@@ -1,4 +1,44 @@
 var BASE = new URL(".", location.href).pathname.replace(/\/$/, "");
+// Prefix for the portable Roblox worker (build-portable-roblox.mjs), 2026-12-01.
+// The api host (same one as the wisp relay, from ?wisp=) answers what the static host
+// can't: engine list, diagnostics, Roblox's page assets, the CDN pass-through. It writes
+// its own address into the pages it rewrites; swap it back to this copy's, so every
+// signed-in call still goes through this worker.
+var RBX_API = (function () {
+  try {
+    var w = new URL(new URL(location.href).searchParams.get("wisp") || "");
+    return w.host === location.host ? "" : (w.protocol === "wss:" ? "https:" : "http:") + "//" + w.host;
+  } catch (e) { return ""; }
+})();
+function rbxApiPath(p) { return p.indexOf(BASE + "/") === 0 ? "/_rbx" + p.slice(BASE.length) : p; }
+var RBX_TEXT = /^(text\/|application\/(javascript|x-javascript|json|manifest\+json))/i;
+function rbxToApi(req, url) {
+  return rbxToApiInner(req, url).catch(function (err) {
+    console.error("[rbx] forward failed", url.pathname, err);
+    return new Response("Roblox couldn't reach its server: " + (err && (err.message || err)), { status: 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+  });
+}
+async function rbxToApiInner(req, url) {
+  var h = new Headers();
+  // Only headers that never trigger a CORS preflight: a navigation's Accept is over 128
+  // bytes (not safelisted), and the api host answers preflights with no allowed headers.
+  ["content-type", "range"].forEach(function (k) { var v = req.headers.get(k); if (v) h.set(k, v); });
+  var init = { method: req.method, headers: h, mode: "cors", credentials: "omit", redirect: "follow" };
+  if (req.method !== "GET" && req.method !== "HEAD") init.body = await req.arrayBuffer();
+  var r = await fetch(RBX_API + rbxApiPath(url.pathname) + url.search, init);
+  // Always a fresh Response: a navigation can't take one that followed a redirect
+  // (Chrome shows its error page), and this one would also keep the cross-origin type.
+  if (!RBX_TEXT.test(r.headers.get("content-type") || "")) return new Response([101, 204, 205, 304].indexOf(r.status) >= 0 ? null : r.body, { status: r.status, statusText: r.statusText, headers: r.headers });
+  if ([101, 204, 205, 304].indexOf(r.status) >= 0) return new Response(null, { status: r.status, statusText: r.statusText, headers: r.headers });
+  var t = await r.text();
+  var esc = function (x) { return x.split("/").join("\\/"); };
+  var from = RBX_API + "/_rbx/", to = location.origin + BASE + "/";
+  t = t.split(from).join(to).split(esc(from)).join(esc(to))
+    .split(RBX_API).join(location.origin).split(esc(RBX_API)).join(esc(location.origin));
+  var out = new Headers(r.headers); out.delete("content-length"); out.delete("content-encoding");
+  return new Response(t, { status: r.status, statusText: r.statusText, headers: out });
+}
+
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
   if (u.origin === location.origin && u.pathname.endsWith(".html") && e.request.destination === "document") {
@@ -1862,7 +1902,7 @@ self.addEventListener("fetch", (e) => {
 	self.importScripts(`${BASE}/controller/controller.sw.js`);
 	const CFG = new URL(location.href).searchParams;
 	const WS_PROTO = location.protocol === "https:" ? "wss" : "ws";
-	const WISP_MAIN = `${WS_PROTO}://${location.host}/wisp/`;
+	const WISP_MAIN = RBX_API ? RBX_API.replace(/^http/, "ws") + "/wisp/" : `${WS_PROTO}://${location.host}/wisp/`;
 	const WISP = CFG.get("wisp") || `${WS_PROTO}://${location.host}${BASE}/wisp/`;
 	let frontFails = 0;
 	let frontOffUntil = 0;
@@ -2480,6 +2520,21 @@ self.addEventListener("fetch", (e) => {
 	self.addEventListener("fetch", (e) => {
 		const url = new URL(e.request.url);
 		if (url.origin !== location.origin) return;
+		// portable copy (build-portable-roblox.mjs): routes only our server answers
+		if (RBX_API) {
+			const p = url.pathname;
+			const rel = p.startsWith(BASE + "/") ? p.slice(BASE.length) : null;
+			if (rel === "/relay-origin") { e.respondWith(new Response(RBX_API, { headers: { "content-type": "text/plain", "cache-control": "no-store" } })); return; }
+			if (rel === "/engine" || rel === "/diag") { e.respondWith(rbxToApi(e.request, url)); return; }
+			const pm = (rel || "").match(/^\/play\/([1-9]\d*)$/);
+			if (pm) {
+				const job = (url.searchParams.get("job") || "").toLowerCase();
+				if (JOB_ID.test(job)) pendingJobs.set(pm[1], { job, at: Date.now() }); else pendingJobs.delete(pm[1]);
+				e.respondWith(Response.redirect(location.origin + BASE + "/_/" + encHost("play.roblox.com") + "/games/start?placeId=" + pm[1], 302));
+				return;
+			}
+			if (rel === null && (/^\/[0-9a-f]{40}\//.test(p) || /\/_rbx\/_\/[A-Za-z0-9_.-]+\//.test(e.request.referrer || ""))) { e.respondWith(rbxToApi(e.request, url)); return; }
+		}
 		const play = url.pathname.match(/^(?:\/_rbx)?\/play\/([1-9]\d*)$/);
 		if (play) {
 			const job = (url.searchParams.get("job") || "").toLowerCase();
@@ -2498,7 +2553,7 @@ self.addEventListener("fetch", (e) => {
 		if (!m) return;
 		const host = decHost(m[1]), path = (m[2] || "/") + url.search;
 		if (!host) return;
-		if (!wantsJar(e.request, host, path)) return;
+		if (!wantsJar(e.request, host, path)) { if (RBX_API) e.respondWith(rbxToApi(e.request, url)); return; }
 		e.respondWith(viaJar(e.request, host, path).catch((err) => {
 			stats.errors++;
 			diag("err", `${e.request.method} ${host}${path.split("?")[0]}: ${err && (err.message || err)}`);

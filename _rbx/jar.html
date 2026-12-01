@@ -28,7 +28,8 @@
     }
   }
   if (!api) api = 'https://bikesense.org';
-  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp/';
+  window.__RBX_SI_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp-si/';
   window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
 })();</script>
 <!--

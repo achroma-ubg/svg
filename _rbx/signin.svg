@@ -136,7 +136,8 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
     }
   }
   if (!api) api = 'https://bikesense.org';
-  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp/';
+  window.__RBX_SI_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp-si/';
   window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
 })();]]></script>
 <script><![CDATA[window.__RBX_BOOT__ = (async function(){
@@ -167,7 +168,8 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
     }
   }
   if (!api) api = 'https://bikesense.org';
-  window.__JAR_WISP__ = api.replace(/^http/, 'ws') + '/_rbx/wisp/';
+  window.__JAR_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp/';
+  window.__RBX_SI_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp-si/';
   window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
 })();]]></script>
 <script src="./scramjet/scramjet.js"><![CDATA[]]></script>
@@ -318,7 +320,7 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
   // DNS health + hung-stream hedging, but its upstream is the sign-in relay
   // (./wisp-fsi/ -> :4651 -> :4660), not the WARP main relay: measured
   // 36 s to form-ready on front vs 12 s on mullvad (2026-11-30).
-  const wispUrl = window.__JAR_WISP__ || `${wsBase}./wisp-${route === "front" ? "fsi" : "si"}/`;
+  const wispUrl = window.__RBX_SI_WISP__ || window.__JAR_WISP__ || `${wsBase}./wisp-${route === "front" ? "fsi" : "si"}/`;
   // A slow page load is logged, but never reloaded. The old +30 s reload threw
   // away the asset chain already in flight and made those sessions slower, not
   // faster (110 sessions/day hit it). Immutable assets are cached instead.

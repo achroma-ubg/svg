@@ -23,6 +23,10 @@
   // Self-contained (no closure deps) so its .toString() works verbatim inside a
   // stringified worker bootstrap.
   function install(scope, origin) {
+    // portable copy: the game relay (/_rbx/wt) lives on the api host, which this copy's
+    // Roblox worker names at /_rbx/relay-origin (a static host can't upgrade a websocket)
+    let relayOrigin = "";
+    try { scope.fetch(origin + "/_rbx/relay-origin", { cache: "no-store" }).then((r) => (r.ok ? r.text() : "")).then((t) => { if (/^https:\/\/[a-z0-9.-]+$/i.test(t)) relayOrigin = t; }).catch(() => {}); } catch (e) { /* no worker */ }
     const ROBLOX = /^https:\/\/([a-z0-9.-]*(?:roblox\.com|rbxcdn\.com))(\/.*)?$/i;
     const reroute = (raw) => {
       try {
@@ -53,7 +57,7 @@
             + (perf.smart ? "&rbxsmart=1" : "")
             + (perf.gpu === "webgl" || perf.gpu === "webgpu" ? "&rbxgpu=" + perf.gpu : "");
         }
-        return origin + "./_/" + tok + rest;
+        return origin + "/_rbx/_/" + tok + rest;
       } catch (e) { return raw; }
     };
     // Error beacon: forward real error detail to the proxy so it shows up in the
@@ -62,7 +66,7 @@
       scope.__rbxDiag = true;
       const beacon = (k, m) => {
         try {
-          scope.fetch && scope.fetch(origin + "./diag?k=" + encodeURIComponent(k) +
+          scope.fetch && scope.fetch(origin + "/_rbx/diag?k=" + encodeURIComponent(k) +
             "&m=" + encodeURIComponent(String(m).slice(0, 400)), { method: "POST", keepalive: true });
         } catch (e) { /* ignore */ }
       };
@@ -118,7 +122,7 @@
     // straight to Roblox's game server over QUIC/UDP. Some networks block UDP,
     // QUIC or Roblox's address space, so this wraps it: native first, and if it
     // hasn't connected in 5 s the same session is opened through our server
-    // (./wt, wt-relay) over one WebSocket, which looks like ordinary HTTPS
+    // (/_rbx/wt, wt-relay) over one WebSocket, which looks like ordinary HTTPS
     // to the network. The choice is remembered for 30 minutes (IndexedDB, shared
     // with the engine workers); ?wt=relay|native|auto on the game page forces it.
     if (typeof scope.WebTransport === "function" && !scope.WebTransport.__rbxWt && typeof scope.WebSocket === "function") {
@@ -144,7 +148,7 @@
         } catch (e) { res(undefined); }
       });
       const wtLog = (m) => {
-        try { scope.fetch(origin + "./diag?k=wt&m=" + encodeURIComponent(((wtPath === "./wt-stg" ? "[stg] " : "") + m).slice(0, 300)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
+        try { scope.fetch(origin + "/_rbx/diag?k=wt&m=" + encodeURIComponent(((wtPath === "/_rbx/wt-stg" ? "[stg] " : "") + m).slice(0, 300)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
       };
       // Page: ?wt= on the game page sets the mode for the next sessions.
       try {
@@ -152,23 +156,23 @@
         if (m) modeDb("put", m[1] === "auto" ? { mode: "auto" } : { mode: m[1], at: Date.now(), forced: true });
       } catch (e) { /* not a page */ }
 
-      // Roblox staging (game opened from ./app-staging/) uses its own relay,
-      // ./wt-stg (rbxweb-wt-relay-stg, egress through Mullvad). The page
+      // Roblox staging (game opened from /_rbx/app-staging/) uses its own relay,
+      // /_rbx/wt-stg (rbxweb-wt-relay-stg, egress through Mullvad). The page
       // notes it in IndexedDB so the engine workers (no sessionStorage) know.
-      let wtPath = "./wt";
+      let wtPath = "/_rbx/wt";
       try {
         if (scope.document) {
-          const stg = scope.sessionStorage.getItem("rbxweb.appPath") === "./app-staging/";
-          if (stg) wtPath = "./wt-stg";
+          const stg = scope.sessionStorage.getItem("rbxweb.appPath") === "/_rbx/app-staging/";
+          if (stg) wtPath = "/_rbx/wt-stg";
           modeDb("put", stg, "stage");
-        } else modeDb("get", undefined, "stage").then((v) => { if (v === true) wtPath = "./wt-stg"; });
+        } else modeDb("get", undefined, "stage").then((v) => { if (v === true) wtPath = "/_rbx/wt-stg"; });
       } catch (e) { /* storage blocked: normal relay */ }
 
       // Latest network counters to the page's FPS report (engine workers have
       // no DOM, so over a BroadcastChannel).
       let netCh = null;
       const netPost = (n) => {
-        if (wtPath !== "./wt-stg") return; // Roblox staging only for now
+        if (wtPath !== "/_rbx/wt-stg") return; // Roblox staging only for now
         try { netCh = netCh || new scope.BroadcastChannel("rbxweb-net"); netCh.postMessage(Object.assign({}, n, { jit: Math.round(n.jit * 10) / 10 })); } catch (e) { /* no channel */ }
       };
 
@@ -184,8 +188,8 @@
         // Game edge 128.116.46.34 (hex 80742e22) never completed a session from the main
         // relay in 24 h (0 of 19, every other edge 80-90%): send it through the other
         // relay, which leaves via Mullvad on a different network path.
-        const relayPath = /\.80742e22\.qdmux\.roblox\.com$/i.test(u.hostname) ? "./wt-stg" : wtPath;
-        const wsUrl = origin.replace(/^http/, "ws") + relayPath + "?t=" + b64uStr(u.host.includes(":") ? u.host : u.host + ":443") +
+        const relayPath = /\.80742e22\.qdmux\.roblox\.com$/i.test(u.hostname) ? "/_rbx/wt-stg" : wtPath;
+        const wsUrl = (relayOrigin || origin).replace(/^http/, "ws") + relayPath + "?t=" + b64uStr(u.host.includes(":") ? u.host : u.host + ":443") +
           "&p=" + b64uStr(u.pathname + u.search) + (hashes.length ? "&h=" + hashes.join(",") : "");
         const ws = new scope.WebSocket(wsUrl);
         ws.binaryType = "arraybuffer";
@@ -316,7 +320,7 @@
   // never fire for prod traffic. importScripts keeps one copy of the code.
   if (typeof window === "undefined" && typeof importScripts === "function" &&
       typeof location !== "undefined" && /[?&]stg=1(?:&|$)/.test(location.search)) {
-    try { importScripts("./scramjet/hook-stg.js"); } catch (e) { /* optional */ }
+    try { importScripts("/_rbx/scramjet/hook-stg.js"); } catch (e) { /* optional */ }
   }
 
   // ---- Performance profile for low-end hardware (page only, not workers) ----
@@ -371,7 +375,7 @@
     // stutters and crashes on low-end machines. Report ~1.25 x the heap (2.5 GB)
     // so it sheds just before the cap. Staging only for now; ?rbxmem=stock|fit.
     let memMode = "stock", stgPage = false;
-    try { stgPage = sessionStorage.getItem("rbxweb.appPath") === "./app-staging/"; } catch (e) { /* storage blocked */ }
+    try { stgPage = sessionStorage.getItem("rbxweb.appPath") === "/_rbx/app-staging/"; } catch (e) { /* storage blocked */ }
     // A /play/<id> page or a tab opened straight into staging can say so on
     // the URL; remember it for the rest of the tab so the engine page and its
     // worker keep the diagnostics. Prod never looks at this.
@@ -384,7 +388,7 @@
       window.__rbxStgLoaded = true;
       try {
         const s = document.createElement("script");
-        s.src = "./scramjet/hook-stg.js"; s.async = true;
+        s.src = "/_rbx/scramjet/hook-stg.js"; s.async = true;
         (document.head || document.documentElement).appendChild(s);
       } catch (e) { /* optional */ }
     }
@@ -482,7 +486,7 @@
 
     // Only the game page gets the engine tweaks; login and other proxied
     // pages just carry the cookies.
-    const tok = (location.pathname.match(/^(?:\.)?\/_\/([A-Za-z0-9._-]+)\//) || [])[1] || "";
+    const tok = (location.pathname.match(/^(?:\/_rbx)?\/_\/([A-Za-z0-9._-]+)\//) || [])[1] || "";
     let pageHost = "";
     try {
       pageHost = (tok.includes(".") ? tok : atob(tok.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((tok.length + 3) % 4))).toLowerCase();
@@ -497,8 +501,8 @@
     const placeId = placeQ && /^\d+$/.test(placeQ) ? placeQ : "";
     window.close = function () {
       gameOver("leave");
-      let app = "./app/";
-      try { const a = sessionStorage.getItem("rbxweb.appPath"); if (/^\.\/app(-staging)?\/$/.test(a || "")) app = a; } catch (e) { /* storage blocked */ }
+      let app = "/_rbx/app/";
+      try { const a = sessionStorage.getItem("rbxweb.appPath"); if (/^\/_rbx\/app(-staging)?\/$/.test(a || "")) app = a; } catch (e) { /* storage blocked */ }
       location.replace(app + (placeId ? "#/game/" + placeId : ""));
       throw new Error("rbxweb: left the game");
     };
@@ -570,7 +574,7 @@
     // find them in the browser cache (they are immutable).
     (function warmEngineFiles() {
       try {
-        fetch(PROXY_ORIGIN + "./engine", { cache: "no-store" }).then((r) => r.json()).then((j) => {
+        fetch(PROXY_ORIGIN + "/_rbx/engine", { cache: "no-store" }).then((r) => r.json()).then((j) => {
           for (const f of (j && j.files) || []) if (!/WebClient\.wasm$/.test(f)) fetch(f, { priority: "low" }).then((r) => r.arrayBuffer()).catch(() => {});
         }).catch(() => {});
       } catch (e) { /* only a head start */ }
@@ -707,7 +711,7 @@
     //    device sends this browser to WebGL2 for a day; a lost device also gets
     //    the Rejoin prompt instead of a frozen game. GPU errors go to /_diag.
     function setupWebGPU() {
-      const diag = (k, m) => { try { fetch(PROXY_ORIGIN + "./diag?k=" + k + "&m=" + encodeURIComponent(String(m).slice(0, 300)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ } };
+      const diag = (k, m) => { try { fetch(PROXY_ORIGIN + "/_rbx/diag?k=" + k + "&m=" + encodeURIComponent(String(m).slice(0, 300)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ } };
       const G = window.GPU, A = window.GPUAdapter, C = window.GPUCanvasContext;
       const info = window.__rbxGpu = { name: "", fallback: false, opaque: false };
       // Use WebGL2 from now on; if this load was started as WebGPU, reload once.
@@ -792,7 +796,7 @@
       const help = (err) => {
         if (shown || !/sandbox/i.test(String(err && err.message))) return;
         shown = true;
-        try { fetch(PROXY_ORIGIN + "./diag?k=sandbox&m=" + encodeURIComponent(String(document.referrer || "").slice(0, 120)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
+        try { fetch(PROXY_ORIGIN + "/_rbx/diag?k=sandbox&m=" + encodeURIComponent(String(document.referrer || "").slice(0, 120)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
         const bar = document.createElement("div");
         bar.id = "rbxweb-sandbox";
         bar.setAttribute("role", "status");
@@ -845,7 +849,7 @@
           const top = e.slice().sort((a, b) => b.duration - a.duration).slice(0, 4)
             .map((x) => Math.round(x.startTime / 1000) + "s+" + Math.round(x.duration / 1000) + "s " + Math.round((x.encodedBodySize || 0) / 1e5) / 10 + "MB " + x.name.split("/").slice(-1)[0].slice(0, 24));
           const c = navigator.connection || {};
-          fetch(PROXY_ORIGIN + "./diag?k=slowload&m=" + encodeURIComponent(JSON.stringify({ n: e.length, top, net: net && net.how, ect: c.effectiveType, dl: c.downlink, rtt: c.rtt,
+          fetch(PROXY_ORIGIN + "/_rbx/diag?k=slowload&m=" + encodeURIComponent(JSON.stringify({ n: e.length, top, net: net && net.how, ect: c.effectiveType, dl: c.downlink, rtt: c.rtt,
             cores, mem, tier: (window.__rbxPerf || {}).tier })), { method: "POST", keepalive: true }).catch(() => {});
         } catch (e2) { /* diagnostics only */ }
       }, 40000);
@@ -918,7 +922,7 @@
             : net),
           canvas: (gl && gl.canvas) || gpuCanvas ? ((gl && gl.canvas) || gpuCanvas).width + "x" + ((gl && gl.canvas) || gpuCanvas).height : "" });
         netPrev = net;
-        try { fetch(PROXY_ORIGIN + "./diag?k=fps&m=" + encodeURIComponent(JSON.stringify(m)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
+        try { fetch(PROXY_ORIGIN + "/_rbx/diag?k=fps&m=" + encodeURIComponent(JSON.stringify(m)), { method: "POST", keepalive: true }); } catch (e) { /* ignore */ }
       };
       // Where the main thread's time goes on slow devices (2026-11-22): the JS
       // Self-Profiling API (the document carries Document-Policy: js-profiling)
@@ -944,7 +948,7 @@
           const rows = [...top].sort((a, b) => b[1] - a[1]).slice(0, 42).map(([k, n]) => k.replace("wasm-function", "wf") + ":" + n);
           const res = (tr.resources || []).map((u, i) => i + "=" + String(u).split("/").pop().slice(0, 28)).join(",");
           const hdr = "res " + res + " n=" + tr.samples.length + " idle=" + idle + " fps=" + (s0 ? s0.fps : "") + " cores=" + cores + " gpu=" + (gpuName() || "").slice(0, 24);
-          const send = (m) => fetch(PROXY_ORIGIN + "./diag?k=prof&m=" + encodeURIComponent(m), { method: "POST", keepalive: true }).catch(() => {});
+          const send = (m) => fetch(PROXY_ORIGIN + "/_rbx/diag?k=prof&m=" + encodeURIComponent(m), { method: "POST", keepalive: true }).catch(() => {});
           send(hdr);
           for (let i = 0; i < rows.length; i += 12) send(rows.slice(i, i + 12).join(" "));
         } catch (e) { /* the profiler is optional */ }
