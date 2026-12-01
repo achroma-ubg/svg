@@ -41,7 +41,7 @@ async function rbxToApiInner(req, url) {
 
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);
-  if (u.origin === location.origin && u.pathname.endsWith(".html") && e.request.destination === "document") {
+  if (u.origin === location.origin && u.pathname.endsWith(".html") && (e.request.destination === "document" || e.request.destination === "iframe" || e.request.mode === "navigate")) {
     e.respondWith(fetch(e.request).then((r) => {
       const h = new Headers(r.headers);
       h.set("content-type", "text/html; charset=utf-8");
