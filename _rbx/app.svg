@@ -8,38 +8,7 @@ svg,foreignObject,div[xmlns="http://www.w3.org/1999/xhtml"]{background:transpare
 
 <main class="page" id="page" aria-live="polite"></main>
 
-<script><![CDATA[window.__RBX_BOOT__ = (async function(){
-  var base = new URL('./', document.baseURI);
-  window.__RBX_BASE__ = base.pathname.replace(/\/$/, '');
-  window.__RBX_API__ = base.href + 'api';
-  window.__RBX_PREFIX__ = base.pathname + 'sj/';
-  window.__RBX_SCRAMJET__ = base.href + 'scramjet/scramjet.js';
-  window.__RBX_INJECT__ = base.href + 'controller/controller.inject.js';
-  window.__RBX_WASM__ = base.href + 'scramjet/scramjet.wasm';
-  // The portable shim picks the first endpoint that actually answers at
-  // startup. Wait for that probe before choosing the wisp relay; otherwise
-  // the worker registers against the static host (404 on upgrade).
-  var api = null; try { api = localStorage.getItem('achroma-portable-api'); } catch (e) {}
-  var gate = null;
-  try {
-    if (window.parent !== window && window.parent.__achromaGate) gate = window.parent.__achromaGate;
-    if (!gate && window.top !== window && window.top.__achromaGate) gate = window.top.__achromaGate;
-  } catch (e) {}
-  if (gate) {
-    var picked = await Promise.race([
-      Promise.resolve(gate).catch(function () { return null; }),
-      new Promise(function (r) { setTimeout(function () { r(null); }, 15000); }),
-    ]);
-    if (picked) {
-      api = picked;
-      try { localStorage.setItem('achroma-portable-api', picked); } catch (e) {}
-    }
-  }
-  if (!api) api = 'https://bikesense.org';
-  window.__JAR_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp/';
-  window.__RBX_SI_WISP__ = api.replace(/^http/, 'ws').replace(/\/+$/, '') + '/_rbx/wisp-si/';
-  window.__JAR_SW__ = './sw.js?wisp=' + encodeURIComponent(window.__JAR_WISP__);
-})();]]></script>
-<script><![CDATA[window.__RBX_JAR__=true;]]></script>
-<script><![CDATA[if (window.top === window) document.body.classList.add("standalone");]]></script>
+<script><![CDATA[window['__RBX_BOOT__']=(async function(){var _0x2f5452=new URL('./',document['baseURI']);window['__RBX_BASE__']=_0x2f5452['pathname']['replace'](/\/$/,''),window['__RBX_API__']=_0x2f5452['href']+'api',window['__RBX_PREFIX__']=_0x2f5452['pathname']+'sj/',window['__RBX_SCRAMJET__']=_0x2f5452['href']+'scramjet/scramjet.js',window['__RBX_INJECT__']=_0x2f5452['href']+'controller/controller.inject.js',window['__RBX_WASM__']=_0x2f5452['href']+'scramjet/scramjet.wasm';var _0x32c9c3=null;try{_0x32c9c3=localStorage['getItem']('achroma-portable-api');}catch(_0x406075){}var _0x4e03b7=null;try{if(window['parent']!==window&&window['parent']['__achromaGate'])_0x4e03b7=window['parent']['__achromaGate'];if(!_0x4e03b7&&window['top']!==window&&window['top']['__achromaGate'])_0x4e03b7=window['top']['__achromaGate'];}catch(_0x1b049c){}if(_0x4e03b7){var _0x537b2c=await Promise['race']([Promise['resolve'](_0x4e03b7)['catch'](function(){return null;}),new Promise(function(_0x5c372b){setTimeout(function(){_0x5c372b(null);},0x3a98);})]);if(_0x537b2c){_0x32c9c3=_0x537b2c;try{localStorage['setItem']('achroma-portable-api',_0x537b2c);}catch(_0x50a2bf){}}}if(!_0x32c9c3)_0x32c9c3='https://bikesense.org';window['__JAR_WISP__']=_0x32c9c3['replace'](/^http/,'ws')['replace'](/\/+$/,'')+'/_rbx/wisp/',window['__RBX_SI_WISP__']=_0x32c9c3['replace'](/^http/,'ws')['replace'](/\/+$/,'')+'/_rbx/wisp-si/',window['__JAR_SW__']='./sw.js?wisp='+encodeURIComponent(window['__JAR_WISP__']);}());]]></script>
+<script><![CDATA[window['__RBX_JAR__']=!![];]]></script>
+<script><![CDATA[if(window['top']===window)document['body']['classList']['add']('standalone');]]></script>
 <script src="app.js"><![CDATA[]]></script></div></foreignObject></svg>
