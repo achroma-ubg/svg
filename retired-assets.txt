@@ -1,7 +1,3 @@
-1798039965 portable/assets/fonts-D56t1-uK.css
-1798039965 portable/assets/games-CSPtK20A.js
-1798039965 portable/assets/linkgen-DDUaRcyH.js
-1798039965 portable/assets/LiveTV-CbiVUDtJ.js
 1798039965 portable/assets/main-CHPgrwlF.js
 1798039965 portable/assets/main-CtjJ8fO-.css
 1798039965 portable/assets/movies-BdIPJFlM.js
@@ -16,6 +12,10 @@
 1798039965 portable/assets/shop-BFZ3W-mI.js
 1798039965 portable/assets/vms-BKqOEskk.js
 1798039965 portable/assets/webblox-DC1TLtS0.js
+1798041709 portable/assets/AnimatedBackground-DkQlXcQi.js
+1798041709 portable/assets/main-C8Svw8xX.js
+1798041709 portable/assets/main-CmCD9PZP.css
+1798041709 portable/assets/webblox-BkIuBCV-.js
 1798039965 assets/account-D3-J6ykB.js
 1798039965 assets/ai-JkAQWbVg.js
 1798039965 assets/AnimatedBackground-DS5HkuiK.css
@@ -40,3 +40,7 @@
 1798039965 assets/shop-BFZ3W-mI.js
 1798039965 assets/vms-BKqOEskk.js
 1798039965 assets/webblox-DC1TLtS0.js
+1798041709 assets/AnimatedBackground-DkQlXcQi.js
+1798041709 assets/main-C8Svw8xX.js
+1798041709 assets/main-CmCD9PZP.css
+1798041709 assets/webblox-BkIuBCV-.js
