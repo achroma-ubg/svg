@@ -1,7 +1,3 @@
-1798680634 assets/AnimatedBackground-SxL201qa.js
-1798680634 assets/Aurora-Bnekb7VS.js
-1798680634 assets/Beams-V-gDPg_s.js
-1798680634 assets/chat-D_zciNsq.js
 1798680634 assets/cursorTrails-vTrODsnK.js
 1798680634 assets/FluxLines-Dmh6wPNv.js
 1798680634 assets/Galaxy-psEH1ciO.js
@@ -100,3 +96,5 @@
 1798681150 assets/voiceEvents-D1xqNxdf.js
 1798681150 assets/webblox-DCurHiF5.js
 1798681150 assets/x-BeK0IKKa.js
+1798691611 assets/chat-B5LnjUaB.js
+1798691611 assets/chat-BIHr6EX7.css
